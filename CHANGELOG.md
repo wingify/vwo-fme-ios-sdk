@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Added `getSettingsJSON()`, which returns a read-only JSON copy of the settings the SDK is currently using. It is available after initialize and is refreshed on every poll, so apps can inspect flag rules (for example, to tell whether a flag is on for everyone).
 
 ## [1.71.1] - 2026-12-04
 

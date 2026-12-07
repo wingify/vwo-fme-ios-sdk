@@ -386,6 +386,16 @@ enum SDKState {
     }
 
     /**
+     * Returns a read-only JSON snapshot of the current processed settings (features, rules,
+     * campaigns, groups, holdouts). The snapshot reflects every polling update and
+     * `updateSettings` call. Available after a successful `initialize`.
+     * Returns `nil` if settings are not ready.
+     */
+    public static func getSettingsJSON() -> Data? {
+        getDefaultInstance()?.getSettingsJSON()
+    }
+
+    /**
      * Returns all trackable event identifiers from the current processed settings
      * (feature metrics + holdout metrics). Available after a successful `initialize`.
      * Returns an empty array if settings are not ready.
@@ -519,6 +529,16 @@ enum SDKState {
         (wingifyClient?.processedSettings?.features ?? [])
             .compactMap { $0.key }
             .filter { !$0.isEmpty }
+    }
+
+    /**
+     * Returns a read-only JSON snapshot of this instance's current processed settings.
+     * The snapshot reflects every polling update and `updateSettings` call.
+     * Available after a successful `initialize`. Returns `nil` if settings are not ready.
+     */
+    public func getSettingsJSON() -> Data? {
+        guard let settings = wingifyClient?.processedSettings else { return nil }
+        return try? JSONEncoder().encode(settings)
     }
 
     /**

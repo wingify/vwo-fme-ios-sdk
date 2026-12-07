@@ -89,6 +89,39 @@ final class WingifyFacadeTests: XCTestCase {
         XCTAssertEqual(UrlService.getBaseUrl(for: .post), "collect.wingify.net")
     }
 
+    func testGetSettingsJSONReturnsNilWhenSettingsAreNotReady() {
+        WingifyFme.clearAllInstances()
+        XCTAssertNil(WingifyFme.getSettingsJSON())
+
+        let instance = WingifyFme(wingifyClient: WingifyClient(options: nil, settingObj: nil))
+        XCTAssertNil(instance.getSettingsJSON())
+    }
+
+    func testGetSettingsJSONReflectsCurrentProcessedSettings() throws {
+        let initial = try XCTUnwrap(FlagTestDataLoader.loadTestData(jsonFileName: SettingsTestJson.RolloutAndTestingSettings.jsonFileName))
+        let updated = try XCTUnwrap(FlagTestDataLoader.loadTestData(jsonFileName: SettingsTestJson.OnlyRolloutSettings.jsonFileName))
+        let client = WingifyClient(options: nil, settingObj: initial)
+        let instance = WingifyFme(wingifyClient: client)
+
+        let initialJSON = try XCTUnwrap(instance.getSettingsJSON())
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: initialJSON), client.processedSettings)
+        XCTAssertEqual(featureKeys(in: initialJSON), instance.getFeatureKeys())
+
+        // Polling applies new settings through WingifyClient.updateSettings.
+        client.updateSettings(newSettings: updated)
+
+        let updatedJSON = try XCTUnwrap(instance.getSettingsJSON())
+        XCTAssertNotEqual(updatedJSON, initialJSON)
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: updatedJSON), client.processedSettings)
+        XCTAssertEqual(featureKeys(in: updatedJSON), instance.getFeatureKeys())
+    }
+
+    private func featureKeys(in json: Data) -> [String] {
+        let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any]
+        let features = object?["features"] as? [[String: Any]] ?? []
+        return features.compactMap { $0["key"] as? String }
+    }
+
     func testVWOFacadeSwitchesBrandToVWO() {
         _ = VWOInitOptions(sdkKey: "sdk-key", accountId: 12345)
 

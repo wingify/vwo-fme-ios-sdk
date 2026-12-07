@@ -564,6 +564,18 @@ let options = VWOInitOptions(sdkKey: SDK_KEY, accountId: ACCOUNT_ID,  pollInterv
 ```
 See [Polling](https://developers.vwo.com/v2/docs/polling) documentation for additional information.
 
+### Reading the Current Settings
+
+After a successful `initialize`, `getSettingsJSON()` returns a read-only JSON copy of the settings the SDK is currently using (features, rules, campaigns, groups and holdouts). The copy is refreshed whenever polling or `updateSettings` applies new settings. It returns `nil` while settings are not ready.
+
+```swift
+if let settingsData = WingifyFme.getSettingsJSON(),
+   let settings = try? JSONSerialization.jsonObject(with: settingsData) as? [String: Any] {
+    let features = settings["features"] as? [[String: Any]] ?? []
+    // Inspect feature rules, e.g. to check whether a flag is on for everyone.
+}
+```
+
 ### Cached Settings Expiry Time
 
 The `cachedSettingsExpiryTime` parameter allows you to specify how long the cached settings should be considered valid before fetching new settings from the VWO server. This helps in managing the freshness of the configuration data.
