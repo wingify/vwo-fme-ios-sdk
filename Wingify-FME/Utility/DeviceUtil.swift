@@ -31,7 +31,27 @@ struct DeviceUtil {
 
     /// Gets the version name of the host application. e.g., "1.0.3"
     func getApplicationVersion() -> String {
-        return SDKMetaUtil.sdkVersion
+        let info = hostApplicationBundle().infoDictionary
+        if let version = info?["CFBundleShortVersionString"] as? String, !version.isEmpty {
+            return version
+        }
+        return "Unknown"
+    }
+
+    /// The running app bundle. `Bundle.main` is the extension or framework bundle when this code is not running in the host app.
+    private func hostApplicationBundle() -> Bundle {
+        var url = Bundle.main.bundleURL
+        if url.pathExtension == "app" {
+            return Bundle.main
+        }
+
+        while url.path != "/" {
+            url.deleteLastPathComponent()
+            if url.pathExtension == "app", let appBundle = Bundle(url: url) {
+                return appBundle
+            }
+        }
+        return Bundle.main
     }
 
     /// Gets the OS version. e.g., "14.4"

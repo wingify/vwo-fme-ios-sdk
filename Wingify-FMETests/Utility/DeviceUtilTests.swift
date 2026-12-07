@@ -51,6 +51,11 @@ class DeviceUtilTests: XCTestCase {
         
         // Should not contain invalid characters
         XCTAssertFalse(version.contains(" "), "Application version should not contain spaces")
+
+        if Bundle.main.bundleURL.pathExtension == "app",
+           let expected = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+            XCTAssertEqual(version, expected, "Application version should match the host app Info.plist")
+        }
     }
     
     // MARK: - OS Version Tests
