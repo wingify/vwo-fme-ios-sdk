@@ -18,6 +18,9 @@ import Foundation
 
 class WingifyClient {
     var processedSettings: Settings?
+    /// Serializes replacement and snapshot reads of `processedSettings`.
+    /// Evaluation paths keep their existing reads.
+    private let processedSettingsQueue = DispatchQueue(label: "com.wingify.fme.processedSettings")
     var options: WingifyInitOptions?
     var wingifyBuilder: WingifyBuilder?
     
@@ -35,7 +38,7 @@ class WingifyClient {
             
             // Process settings with ServiceContainer for instance-specific logging
             SettingsUtil.processSettings(&settingToProcess, serviceContainer: tempServiceContainer)
-            self.processedSettings = settingToProcess
+            storeProcessedSettings(settingToProcess)
             // init url version with collection prefix
             UrlService.initialize(collectionPrefix: settingToProcess .collectionPrefix)
             
@@ -57,7 +60,7 @@ class WingifyClient {
             
             // Process settings with ServiceContainer for instance-specific logging
             SettingsUtil.processSettings(&settingToProcess, serviceContainer: tempServiceContainer)
-            self.processedSettings = settingToProcess
+            storeProcessedSettings(settingToProcess)
             // init url version with collection prefix
             UrlService.initialize(collectionPrefix: settingToProcess .collectionPrefix)
             
@@ -88,7 +91,18 @@ class WingifyClient {
             // Get ServiceContainer if available for instance-specific logging
             let serviceContainer = createServiceContainer()
             SettingsUtil.processSettings(&newSettings, serviceContainer: serviceContainer)
-            self.processedSettings = newSettings
+            storeProcessedSettings(newSettings)
+        }
+    }
+
+    /// Consistent copy for `getSettingsJSON()`. Callers encode this value outside the queue.
+    func copyProcessedSettings() -> Settings? {
+        processedSettingsQueue.sync { processedSettings }
+    }
+
+    private func storeProcessedSettings(_ settings: Settings) {
+        processedSettingsQueue.sync {
+            processedSettings = settings
         }
     }
     

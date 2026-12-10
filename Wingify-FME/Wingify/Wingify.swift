@@ -386,6 +386,20 @@ enum SDKState {
     }
 
     /**
+     * Returns a read-only JSON snapshot of the current processed settings (features, rules,
+     * campaigns, groups, holdouts). The snapshot reflects every polling update and
+     * `updateSettings` call. Available after a successful `initialize`.
+     * Returns `nil` if settings are not ready.
+     *
+     * The SDK key, bucketing salts, sampling configuration, usage-stats account id,
+     * and SDK metadata are left out. This static method reads the default instance.
+     * Multi-account apps should call `getInstance(accountId:sdkKey:)`.
+     */
+    public static func getSettingsJSON() -> Data? {
+        getDefaultInstance()?.getSettingsJSON()
+    }
+
+    /**
      * Returns all trackable event identifiers from the current processed settings
      * (feature metrics + holdout metrics). Available after a successful `initialize`.
      * Returns an empty array if settings are not ready.
@@ -519,6 +533,57 @@ enum SDKState {
         (wingifyClient?.processedSettings?.features ?? [])
             .compactMap { $0.key }
             .filter { !$0.isEmpty }
+    }
+
+    /**
+     * Returns a read-only JSON snapshot of this instance's current processed settings.
+     * The snapshot reflects every polling update and `updateSettings` call.
+     * Available after a successful `initialize`. Returns `nil` if settings are not ready.
+     *
+     * The SDK key, bucketing salts, sampling configuration, usage-stats account id,
+     * and SDK metadata are left out. Stored settings are unchanged.
+     */
+    public func getSettingsJSON() -> Data? {
+        guard let settings = wingifyClient?.copyProcessedSettings() else { return nil }
+        do {
+            return try JSONEncoder().encode(WingifyFme.redactedSettingsSnapshot(settings))
+        } catch {
+            LoggerService.log(level: .error, message: "Failed to encode settings snapshot: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// Copy of `settings` with account credentials and bucketing salts removed.
+    /// Derived settings fields stay, so flag-rule inspection still sees the settings the SDK is using.
+    private static func redactedSettingsSnapshot(_ settings: Settings) -> Settings {
+        var copy = settings
+        copy.sdkKey = nil
+        copy.sampling = nil
+        copy.usageStatsAccountId = nil
+        copy.sdkMetaInfo = nil
+        copy.campaigns = copy.campaigns?.map(redactedCampaign)
+        copy.features = copy.features.map { feature in
+            var feature = feature
+            feature.rulesLinkedCampaign = feature.rulesLinkedCampaign?.map(redactedCampaign)
+            return feature
+        }
+        return copy
+    }
+
+    private static func redactedCampaign(_ campaign: Campaign) -> Campaign {
+        var campaign = campaign
+        campaign.salt = nil
+        campaign.variations = campaign.variations?.map(redactedVariation)
+        return campaign
+    }
+
+    private static func redactedVariation(_ variation: Variation) -> Variation {
+        var variation = variation
+        variation.salt = nil
+        if !variation.variations.isEmpty {
+            variation.variations = variation.variations.map(redactedVariation)
+        }
+        return variation
     }
 
     /**
