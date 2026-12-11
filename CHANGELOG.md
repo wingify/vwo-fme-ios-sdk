@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.75.0] - 2026-12-11
+
+### Added
+
+- Added `hasConsented` on `WingifyUserContext` / `VWOUserContext` (default `true` for backward compatibility). When `false`, the SDK is no-op for that user only: no flag decision, feature flag disabled, variables return defaults, and no user events are sent to the backend. Internal events (init, usageStats, debug) are unaffected.
+```swift
+let userContext = WingifyUserContext(
+    id: "user_123",
+    customVariables: [:],
+    hasConsented: false
+)
+```
+
 ## [1.72.0] - 2026-12-09
 
 ### Added

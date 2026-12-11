@@ -16,20 +16,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # GitHub retired macos-14 on 2026-11-02, so macos-14-arm64-us-default
+          # is rejected before the job starts. Xcode 15.x lived only on that
+          # image. macos-15 preinstalls the iOS 18.5 and iOS 26.2 simulators.
           - os: macos-15
             xcode-version: '16.4'
             swift-version: '6.0'
             destination: 'platform=iOS Simulator,name=iPhone 16,OS=18.5'
-          # simctl still lists iOS 17.2, but xcodebuild on this image only
-          # offers iPhone 15 on iOS 18.1 and 18.2.
-          - os: macos-14
-            xcode-version: '15.4'
-            swift-version: '5.10'
-            destination: 'platform=iOS Simulator,name=iPhone 15,OS=17.5'
-          - os: macos-14
-            xcode-version: '15.2'
-            swift-version: '5.9'
-            destination: 'platform=iOS Simulator,name=iPhone 15,OS=17.2'
+          - os: macos-15
+            xcode-version: '26.2'
+            swift-version: '6.2'
+            destination: 'platform=iOS Simulator,name=iPhone 17,OS=26.2'
 
     steps:
     - uses: actions/checkout@v4

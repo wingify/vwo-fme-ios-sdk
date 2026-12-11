@@ -65,20 +65,35 @@ public typealias VWOStorageConnector = WingifyStorageConnector
 
 @available(*, deprecated, message: "VWO-branded API is deprecated. Use WingifyInitOptions instead.")
 @objc public class VWOUserContext : WingifyUserContext{
+    /**
+     * Initializes a new VWO user context.
+     *
+     * - Parameters:
+     *   - id: The unique identifier for the user.
+     *   - shouldUseDeviceIdAsUserId: If true, uses device ID when id is nil.
+     *   - customVariables: A dictionary of custom variables associated with the user.
+     *   - postSegmentationVariables: Keys that map customVariables for post-segmentation.
+     *   - bucketingSeed: Optional custom seed for bucketing when provided.
+     *   - ipAddress: Optional IP address for the user.
+     *   - hasConsented: Whether the user has consented to data being sent to VWO servers.
+     *     Defaults to `true` for backward compatibility. When `false`, the SDK is no-op for this user
+     *     (no flag decision, disabled flag, default variables, no user events).
+     */
     public override init(id: String? = nil,
                          shouldUseDeviceIdAsUserId: Bool = false,
                          customVariables: [String: Any],
                          postSegmentationVariables: [String]? = nil,
                          bucketingSeed: String? = nil,
-                         ipAddress: String? = nil) {
-
+                         ipAddress: String? = nil,
+                         hasConsented: Bool = true) {
         ProductConfig.use(.vwo)
         super.init(id: id,
                    shouldUseDeviceIdAsUserId: shouldUseDeviceIdAsUserId,
                    customVariables: customVariables,
                    postSegmentationVariables: postSegmentationVariables,
                    bucketingSeed: bucketingSeed,
-                   ipAddress: ipAddress)
+                   ipAddress: ipAddress,
+                   hasConsented: hasConsented)
     }
 }
 

@@ -118,6 +118,16 @@ class AliasIdentifierManager {
      */
     func setAlias(from wingifyUserContext: WingifyUserContext, to alias: String, serviceContainer: ServiceContainer? = nil) {
         
+        // Consent check must run before any user-data network calls
+        if !wingifyUserContext.hasConsented {
+            if let logger = serviceContainer?.getLoggerService() {
+                logger.log(level: .info, key: "USER_CONSENT_DENIED", details: ["apiName": "setAlias"])
+            } else {
+                LoggerService.log(level: .info, key: "USER_CONSENT_DENIED", details: ["apiName": "setAlias"])
+            }
+            return
+        }
+        
         // Use provided serviceContainer or fallback to instance's serviceContainer
         let container = serviceContainer ?? self.serviceContainer
         let loggerService: LoggerService?

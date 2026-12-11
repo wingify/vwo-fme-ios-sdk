@@ -685,6 +685,15 @@ enum SDKState {
      */
     @discardableResult
     public func exposeResult(featureKey: String, context: WingifyUserContext) -> Bool {
+        if !context.hasConsented {
+            if let logger = wingifyClient?.createServiceContainer()?.getLoggerService() {
+                logger.log(level: .info, key: "USER_CONSENT_DENIED", details: ["apiName": "exposeResult"])
+            } else {
+                LoggerService.log(level: .info, key: "USER_CONSENT_DENIED", details: ["apiName": "exposeResult"])
+            }
+            return false
+        }
+
         guard let client = wingifyClient,
               let serviceContainer = client.createServiceContainer(),
               let settings = client.processedSettings else {

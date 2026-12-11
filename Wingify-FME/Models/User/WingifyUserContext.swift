@@ -34,6 +34,8 @@ import Foundation
     var postSegmentationVariables: [String]? = nil
     /// Optional seed used for consistent bucketing. When set, it is used instead of the user id.
     @objc public var bucketingSeed: String? = nil
+    /// When false, SDK operates in no-op mode for this user (no evaluation, no user events). Defaults to true for backward compatibility.
+    var hasConsented: Bool = true
 
     internal lazy var uuid: String = {
         let settingManager = SettingsManager.instance
@@ -53,15 +55,17 @@ import Foundation
      *   - shouldUseDeviceIdAsUserId: If true, uses device ID when id is nil.
      *   - postSegmentationVariables: A list of Key variables that addes customVariable for postSegmentaion.
      *   - bucketingSeed: Optional custom seed for bucketing when provided.
+     *   - hasConsented: Whether the user has consented to data being sent to Wingify. Defaults to true.
      */
 
-    public init(id: String? = nil, shouldUseDeviceIdAsUserId: Bool = false,customVariables: [String: Any], postSegmentationVariables: [String]? = nil, bucketingSeed: String? = nil,ipAddress: String? = nil) {
+    public init(id: String? = nil, shouldUseDeviceIdAsUserId: Bool = false,customVariables: [String: Any], postSegmentationVariables: [String]? = nil, bucketingSeed: String? = nil,ipAddress: String? = nil, hasConsented: Bool = true) {
         self.shouldUseDeviceIdAsUserId = shouldUseDeviceIdAsUserId
         self.customVariables = customVariables
         self.id = id
         self.postSegmentationVariables = postSegmentationVariables
         self.bucketingSeed = bucketingSeed
         self.ipAddress = ipAddress ?? ""
+        self.hasConsented = hasConsented
         if shouldUseDeviceIdAsUserId && id == nil {
             if let deviceId = DeviceIDUtil().getDeviceID() {
                 self.id = deviceId
@@ -81,7 +85,8 @@ import Foundation
             customVariables: customVariables,
             postSegmentationVariables: postSegmentationVariables,
             bucketingSeed: bucketingSeed,
-            ipAddress: ipAddress
+            ipAddress: ipAddress,
+            hasConsented: hasConsented
         )
         copy.userAgent = userAgent
         copy.variationTargetingVariables = variationTargetingVariables

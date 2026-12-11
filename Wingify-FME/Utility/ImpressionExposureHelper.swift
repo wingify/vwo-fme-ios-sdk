@@ -118,6 +118,15 @@ enum ImpressionExposureHelper {
             return false
         }
 
+        if !deps.context.hasConsented {
+            deps.serviceContainer.getLoggerService()?.log(
+                level: .info,
+                key: "USER_CONSENT_DENIED",
+                details: ["apiName": "exposeResult"]
+            )
+            return false
+        }
+
         if getFlag.isImpressionAlreadySent() {
             logExpose(getFlag, key: "IMPRESSION_EXPOSE_ALREADY_SENT")
             return false

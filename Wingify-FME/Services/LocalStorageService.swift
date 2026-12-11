@@ -709,7 +709,7 @@ class StorageService {
     }
 
     /**
-     * Updates existing feature storage with the given data (merge). Aligned with Android updateDataInStorage.
+     * Updates existing feature storage with the given data (merge).
      * Used e.g. to remove obsolete holdout ids from storage when server no longer has those holdout groups.
      *
      * - Parameters:
