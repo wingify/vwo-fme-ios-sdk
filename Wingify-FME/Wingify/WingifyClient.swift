@@ -111,6 +111,7 @@ class WingifyClient {
         let apiName = "getFlag"
         let getFlag = GetFlag()
         
+        
         // Create ServiceContainer for this API call
         guard let serviceContainer = createServiceContainer() else {
             getFlag.setIsEnabled(isEnabled: false)
@@ -121,6 +122,14 @@ class WingifyClient {
         do {
             serviceContainer.getLoggerService()?.log(level: .debug, key: "API_CALLED", details: ["apiName": apiName])
             
+             // Consent check must run before any evaluation or user-data network calls
+            if !context.hasConsented {
+                logConsentDenied(apiName: apiName, serviceContainer: createServiceContainer())
+                getFlag.setIsEnabled(isEnabled: false)
+                completion(getFlag)
+                return
+            }
+
             // Use effective user ID (either provided userId or generated deviceId)
             let userId = UserIdUtil().getUserId(context: context, serviceContainer: serviceContainer)
             guard let userIdValue = userId.id, !userIdValue.isEmpty else {
@@ -181,6 +190,12 @@ class WingifyClient {
         completion: @escaping (FlagCollection) -> Void
     ) {
         let apiName = ApiEnum.getFlags.rawValue
+
+        if !context.hasConsented {
+            logConsentDenied(apiName: apiName, serviceContainer: createServiceContainer())
+            completion(FlagCollection.createDisabled(flagNames: flagNames, fallbackContext: context))
+            return
+        }
 
         guard let serviceContainer = createServiceContainer() else {
             completion(FlagCollection.createDisabled(flagNames: flagNames, fallbackContext: context))
@@ -254,9 +269,17 @@ class WingifyClient {
             return
         }
         
+        // Log the call before the consent gate so denied calls are still visible in logs
+        serviceContainer.getLoggerService()?.log(level: .debug, key: "API_CALLED", details: ["apiName": apiName])
+        
+        // Consent check must run before any user-data network calls
+        if let context = context, !context.hasConsented {
+            logConsentDenied(apiName: apiName, serviceContainer: serviceContainer)
+            resultMap[eventName] = false
+            return
+        }
+        
         do {
-            serviceContainer.getLoggerService()?.log(level: .debug, key: "API_CALLED", details: ["apiName": apiName])
-            
             guard DataTypeUtil.isString(eventName) else {
                 serviceContainer.getLoggerService()?.errorLog(key: "INVALID_PARAM",data: ["apiName": apiName,
                                                                        "key": "eventName",
@@ -309,9 +332,16 @@ class WingifyClient {
             return
         }
         
+        // Log the call before the consent gate so denied calls are still visible in logs
+        serviceContainer.getLoggerService()?.log(level: .debug, key: "API_CALLED", details: ["apiName": apiName])
+        
+        // Consent check must run before any user-data network calls
+        if let context = context, !context.hasConsented {
+            logConsentDenied(apiName: apiName, serviceContainer: serviceContainer)
+            return
+        }
+        
         do {
-            serviceContainer.getLoggerService()?.log(level: .debug, key: "API_CALLED", details: ["apiName": apiName])
-            
             if attributes.isEmpty {
                 serviceContainer.getLoggerService()?.errorLog(key: "ATTRIBUTES_NOT_FOUND",data: ["apiName": apiName,
                                                                           "key": "attributes",
@@ -382,5 +412,15 @@ class WingifyClient {
             }
         }
         return validAttributes
+    }
+    
+    /// Logs that a user-facing API was skipped because the user has not consented.
+    /// Internal events (init, usageStats, debug) are not gated by consent.
+    private func logConsentDenied(apiName: String, serviceContainer: ServiceContainer?) {
+        if let logger = serviceContainer?.getLoggerService() {
+            logger.log(level: .info, key: "USER_CONSENT_DENIED", details: ["apiName": apiName])
+        } else {
+            LoggerService.log(level: .info, key: "USER_CONSENT_DENIED", details: ["apiName": apiName])
+        }
     }
 }

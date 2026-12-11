@@ -166,6 +166,7 @@
 		BAFC4B732FC861390087E01B /* CampaignUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A852FC861390087E01B /* CampaignUtil.swift */; };
 		BAFC4B742FC861390087E01B /* StatusEnum.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A282FC861390087E01B /* StatusEnum.swift */; };
 		BAFC4B752FC861390087E01B /* WingifyFacadeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4AE02FC861390087E01B /* WingifyFacadeTests.swift */; };
+		BAE7B6512F67FCF9003FC298 /* UserConsentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAE7B6502F67FCF9003FC298 /* UserConsentTests.swift */; };
 		BAFC4B762FC861390087E01B /* NetworkUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A912FC861390087E01B /* NetworkUtil.swift */; };
 		BAFC4B772FC861390087E01B /* ImpressionUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A8E2FC861390087E01B /* ImpressionUtil.swift */; };
 		IM00B0012FC861390087E01B /* ImpressionPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = IM00A0012FC861390087E01B /* ImpressionPayload.swift */; };
@@ -376,6 +377,7 @@
 		BAFC4ADD2FC861390087E01B /* SettingUtilTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingUtilTests.swift; sourceTree = "<group>"; };
 		BAFC4ADE2FC861390087E01B /* UUIDUtilsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UUIDUtilsTests.swift; sourceTree = "<group>"; };
 		BAFC4AE02FC861390087E01B /* WingifyFacadeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WingifyFacadeTests.swift; sourceTree = "<group>"; };
+		BAE7B6502F67FCF9003FC298 /* UserConsentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserConsentTests.swift; sourceTree = "<group>"; };
 		BAFC4AE22FC861390087E01B /* HoldoutGroupServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldoutGroupServiceTests.swift; sourceTree = "<group>"; };
 		BAFC4AE32FC861390087E01B /* TestDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestDataLoader.swift; sourceTree = "<group>"; };
 		BAFC4AE42FC861390087E01B /* VWO_FMETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VWO_FMETests.swift; sourceTree = "<group>"; };
@@ -964,6 +966,7 @@
 			isa = PBXGroup;
 			children = (
 				BAFC4AE02FC861390087E01B /* WingifyFacadeTests.swift */,
+				BAE7B6502F67FCF9003FC298 /* UserConsentTests.swift */,
 			);
 			path = Wingify;
 			sourceTree = "<group>";
@@ -1334,6 +1337,7 @@
 				BAFC4DBE2FD6EB240087E01B /* BucketingIdResolverTests.swift in Sources */,
 				BAFC4B712FC861390087E01B /* ConcurrentSegmentationRaceTests.swift in Sources */,
 				BAFC4B752FC861390087E01B /* WingifyFacadeTests.swift in Sources */,
+				BAE7B6512F67FCF9003FC298 /* UserConsentTests.swift in Sources */,
 				BAFC4B7B2FC861390087E01B /* SegmentOperatorValueEnumTests.swift in Sources */,
 				BAFC4B7D2FC861390087E01B /* CoreDataStackCorruptionTests.swift in Sources */,
 				BAE7B6452F67FCF9003FC298 /* CustomBucketingSeedTests.swift in Sources */,

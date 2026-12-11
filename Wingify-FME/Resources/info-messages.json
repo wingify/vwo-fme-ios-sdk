@@ -37,6 +37,7 @@
   "NETWORK_CALL_SUCCESS_WITH_RETRIES": "Network call for {extraData} succeeded after {attempts} retry attempt(s). Previous attempts failed with error: {err}",
   
   "USER_ID_INFO": "UserId: Using {id} as user identifier.",
+  "USER_CONSENT_DENIED": "User has not consented. Skipping {apiName} for this user.",
   "ALIAS_SET_SUCCESS": "Successfully set alias for temporary ID:{tempId}.",
   "ALIAS_SET_FAILED": "Failed to set alias for temporary ID:{tempId}.",
   "GET_ALIAS_AFTER_SET_SUCCESS": "Successfully retrieved alias",

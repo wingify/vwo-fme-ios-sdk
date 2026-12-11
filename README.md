@@ -267,6 +267,7 @@ The following table explains all the parameters in the `context` object:
 | `customVariables`          | Custom attributes for targeting.                                                                           | No           | Dictionary   | `["key_1": 2, "key_2": 0]`                 |
 | `shouldUseDeviceIdAsUserId` | Use device ID as user ID when user ID is not provided.                                                   | No           | Boolean      | `true`                                     |
 | `bucketingSeed`            | Optional custom seed for variation bucketing. When set and non-empty, it is used **instead of** `id` for consistent variation assignment (e.g. cross-platform or alias-stable IDs). | No           | String       | `"stable-seed-123"`                        |
+| `hasConsented`             | Whether the user has consented to data being sent to VWO. When `false`, the SDK is no-op for that user (no decision, flag disabled, default variables, no user events). Defaults to `true`. | No           | Boolean      | `true`                                     |
 
 
 #### Example
@@ -276,8 +277,12 @@ let customVariables: [String : Any] = ["key_1": 2, "key_2": 0]
 let userContext = VWOUserContext(
     id: "unique_user_id",
     customVariables: customVariables,
-    ipAddress: "1.2.3.4"
+    ipAddress: "1.2.3.4",
+    hasConsented: true
 )
+
+// Or update consent later (e.g. after a CMP choice):
+userContext.hasConsented = false
 ```
 
 #### Using a Custom Bucketing Seed
