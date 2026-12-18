@@ -20,7 +20,7 @@ struct Constants {
     static let defaultString: String = ""
     static let PLATFORM: String = "ios"
 
-    static let SDK_VERSION: String = "1.75.0"
+    static let SDK_VERSION: String = "1.80.0"
 
     static let MAX_TRAFFIC_PERCENT: Int = 100
     static let MAX_TRAFFIC_VALUE: Int = 10000
@@ -39,6 +39,8 @@ struct Constants {
     static var SERVING_URL: String { ProductConfig.current.servingUrl }
     static var COLLECTION_URL: String { ProductConfig.current.collectionUrl }
     static var SETTINGS_ENDPOINT: String { ProductConfig.current.settingsEndpoint }
+    /// Fresh settings for force refresh and re-enable. Polling and init keep using ``SETTINGS_ENDPOINT``.
+    static var SETTINGS_PULL_ENDPOINT: String { ProductConfig.current.settingsPullEndpoint }
     static var EVENT_BATCH_ENDPOINT: String { ProductConfig.current.eventBatchEndpoint }
 
     static let VWO_FS_ENVIRONMENT: String = "vwo_fs_environment"
@@ -97,7 +99,7 @@ struct Constants {
     static let REGEX_REQUIRES_GATEWAY_SERVICE = "\\b(country|region|city|browser_string)\\b"
     static let REGEX_SEGMENTATION_FULL = "$REGEX_REQUIRES_GATEWAY_SERVICE|\"custom_variable\"\\s*:\\s*\\{\\s*\"name\"\\s*:\\s*\"inlist\\([^)]*\\)\""
     
-    // Holdout feature 
+    // Holdout feature (Constants.Holdouts)
     enum Holdouts {
         static let VARIATION_IS_PART_OF_HOLDOUT = 1
         static let VARIATION_NOT_PART_OF_HOLDOUT = 2

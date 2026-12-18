@@ -272,7 +272,14 @@ class LoggerService {
         logManager.log(level: level, message: finalMessage)
     }
     
-     func errorLog(key: String, data: [String: Any]? = nil, debugData: [String: Any]? = nil, shouldSendToVWO: Bool = true) {
+     func errorLog(
+        key: String,
+        data: [String: Any]? = nil,
+        debugData: [String: Any]? = nil,
+        shouldSendToVWO: Bool = true,
+        accountId: Int? = nil,
+        sdkKey: String? = nil
+    ) {
         // Get ServiceContainer from this LoggerService instance (set during ServiceContainer initialization)
         // This ensures error logs are sent to the correct account in multi-instance scenarios
         let serviceContainer = self.serviceContainer
@@ -302,7 +309,12 @@ class LoggerService {
             debugEventProps["cg"] = DebuggerCategoryEnum.ERROR.rawValue
             debugEventProps["msg"] = message  // Use original message without prefix for VWO
             
-            DebuggerServiceUtil.sendDebugEventToWingify(eventProps: debugEventProps, serviceContainer: serviceContainer)
+            DebuggerServiceUtil.sendDebugEventToWingify(
+                eventProps: debugEventProps,
+                serviceContainer: serviceContainer,
+                accountId: accountId,
+                sdkKey: sdkKey
+            )
         }
     }
     
@@ -320,11 +332,25 @@ class LoggerService {
      * based on the current SettingsManager.instance and calls the instance method.
      * This allows static calls like LoggerService.errorLog(...) to work correctly.
      */
-    static func errorLog(key: String, data: [String: Any]? = nil, debugData: [String: Any]? = nil, shouldSendToVWO: Bool = true) {
+    static func errorLog(
+        key: String,
+        data: [String: Any]? = nil,
+        debugData: [String: Any]? = nil,
+        shouldSendToVWO: Bool = true,
+        accountId: Int? = nil,
+        sdkKey: String? = nil
+    ) {
         // Try to get the appropriate LoggerService instance
         if let instance = getInstanceForStaticCall() {
             // Use the instance method which has access to ServiceContainer
-            instance.errorLog(key: key, data: data, debugData: debugData, shouldSendToVWO: shouldSendToVWO)
+            instance.errorLog(
+                key: key,
+                data: data,
+                debugData: debugData,
+                shouldSendToVWO: shouldSendToVWO,
+                accountId: accountId,
+                sdkKey: sdkKey
+            )
         } else {
             // Fallback: build message with prefix if available, then use LogManager directly
             let template = LoggerService.getLogTemplate(level: .error, key: key)
@@ -352,7 +378,12 @@ class LoggerService {
                 debugEventProps["cg"] = DebuggerCategoryEnum.ERROR.rawValue
                 debugEventProps["msg"] = message
                 
-                DebuggerServiceUtil.sendDebugEventToWingify(eventProps: debugEventProps, serviceContainer: nil)
+                DebuggerServiceUtil.sendDebugEventToWingify(
+                    eventProps: debugEventProps,
+                    serviceContainer: nil,
+                    accountId: accountId,
+                    sdkKey: sdkKey
+                )
             }
         }
     }

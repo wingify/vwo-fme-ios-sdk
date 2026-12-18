@@ -123,6 +123,16 @@ class NetworkManager {
             // and the request is not an event batching request — store for later flush.
             if (effectiveSyncManager.isOnlineBatchingAllowed || request.deferImmediateBatchUpload)
                 && !isEventBatchingRequest {
+                // Block enqueue while panic mode is active — the event must not be queued.
+                if let container = serviceContainer, container.panicManager.isPanicActive() {
+                    let eventName = request.eventName ?? "event"
+                    container.getLoggerService()?.log(
+                        level: .info,
+                        key: "API_BLOCKED_BY_PANIC_MODE",
+                        details: ["apiName": eventName]
+                    )
+                    return
+                }
                 // Store the event payload for later processing with account info
                 EventDataManager.shared.createEvent(
                     payload: payloadToStore,
@@ -134,6 +144,11 @@ class NetworkManager {
                 post(request) { response in
                     // If the response is not successful and the request is not an event batching request
                     if !response.isResponseOK() && !isEventBatchingRequest {
+                        // Do not queue offline retries while panic is active.
+                        if let container = serviceContainer, container.panicManager.isPanicActive() {
+                            completion(response)
+                            return
+                        }
                         // Store the event payload for later processing with account info
                         EventDataManager.shared.createEvent(
                             payload: payloadToStore,

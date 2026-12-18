@@ -205,6 +205,32 @@ class SyncManager {
             self.dispatchTimer = nil
         }
     }
+
+    /**
+     * Deletes all queued batch events for this account from local storage.
+     *
+     * Intended to run as soon as panic/disable mode becomes active so a later flush cannot
+     * upload events that were queued before disable mode started.
+     *
+     * - Returns: Number of events that were deleted.
+     */
+    @discardableResult
+    func discardQueuedEvents() -> Int {
+        var discardedCount = 0
+        let semaphore = DispatchSemaphore(value: 0)
+        self.coreDataStack.fetchManagedObjects(accountId: Int64(self.accountId), sdkKey: self.sdkKey) { [weak self] events, _ in
+            guard let self = self, let events = events, !events.isEmpty else {
+                semaphore.signal()
+                return
+            }
+            discardedCount = events.count
+            self.eventManager.deleteEvents(data: events) { _ in
+                semaphore.signal()
+            }
+        }
+        _ = semaphore.wait(timeout: .now() + 10)
+        return discardedCount
+    }
     
     /**
      * Synchronizes saved events with the server. It can be triggered
@@ -253,6 +279,31 @@ class SyncManager {
                 }
                 return
             }
+
+            // While disable mode (panic) is active, discard queued events instead of sending them.
+            if let container = resolvedServiceContainer, container.panicManager.isPanicActive() {
+                var loggerService = container.getLoggerService()
+                if loggerService == nil && self.accountId > 0 && !self.sdkKey.isEmpty {
+                    loggerService = LoggerService.getInstance(accountId: self.accountId, sdkKey: self.sdkKey)
+                }
+                loggerService?.log(
+                    level: .info,
+                    key: "API_BLOCKED_BY_PANIC_MODE",
+                    details: ["apiName": ApiEnum.flushEvents.rawValue]
+                )
+                let discardedCount = events.count
+                self.eventManager.deleteEvents(data: events) { _ in
+                    if discardedCount > 0 {
+                        loggerService?.log(
+                            level: .info,
+                            key: "EVENTS_DISCARDED_DUE_TO_PANIC_MODE",
+                            details: ["count": "\(discardedCount)"]
+                        )
+                    }
+                    self.isOngoing = false
+                }
+                return
+            }
             
             let allEventsCount = events.count
             let isThresdholdReached = allEventsCount >= self.minimumEventCount
@@ -278,6 +329,28 @@ class SyncManager {
                     // Fallback to static log if no instance found
                     LoggerService.log(level: .info, key: "BATCH_PROCESSING_STARTED", details: ["name": triggerForOnlineBatching])
                 }
+            }
+
+            // Re-check panic after batch processing has started; discard instead of uploading
+            // if disable mode became active while events were already fetched.
+            if let container = resolvedServiceContainer, container.panicManager.isPanicActive() {
+                loggerService?.log(
+                    level: .info,
+                    key: "API_BLOCKED_BY_PANIC_MODE",
+                    details: ["apiName": ApiEnum.flushEvents.rawValue]
+                )
+                let discardedCount = events.count
+                self.eventManager.deleteEvents(data: events) { _ in
+                    if discardedCount > 0 {
+                        loggerService?.log(
+                            level: .info,
+                            key: "EVENTS_DISCARDED_DUE_TO_PANIC_MODE",
+                            details: ["count": "\(discardedCount)"]
+                        )
+                    }
+                    self.isOngoing = false
+                }
+                return
             }
             
             self.eventManager.uploadEvents(events: events, serviceContainer: resolvedServiceContainer) { success, eventsData  in

@@ -117,7 +117,7 @@ class HoldoutGroupService {
         self.storageService = storageService
     }
 
-    /// Gets the applicable holdout groups for a given feature ID ( `doesHoldoutApplyToFeature` filter).
+    /// Gets the applicable holdout groups for a given feature ID (`doesHoldoutApplyToFeature` filter).
     ///
     /// - Parameters:
     ///   - settings: Settings containing configured holdout groups.
@@ -128,7 +128,7 @@ class HoldoutGroupService {
         return holdouts.filter { doesHoldoutApplyToFeature($0, featureId: featureId) }
     }
 
-    /// Determines if a holdout group applies to the given feature ( `doesHoldoutApplyToFeature`).
+    /// Determines if a holdout group applies to the given feature (`doesHoldoutApplyToFeature`).
     ///
     /// - Parameters:
     ///   - holdoutGroup: Holdout group definition.

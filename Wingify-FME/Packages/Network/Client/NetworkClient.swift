@@ -129,8 +129,14 @@ class NetworkClient: NetworkClientInterface {
      *   - response: Optional response model containing status code information
      * - Returns: The maximum number of retry attempts
      */
+    /// Init (`v2-settings`) and force refresh (`v2-pull`) share the settings retry limits.
+    private func isSettingsPath(_ path: String?) -> Bool {
+        guard let path = path else { return false }
+        return path.contains(Constants.SETTINGS_ENDPOINT) || path.contains(Constants.SETTINGS_PULL_ENDPOINT)
+    }
+
     private func getMaxRetryCount(request: RequestModel, response: ResponseModel? = nil) -> Int {
-        let isSettingsEndpoint = (request.path?.contains(Constants.SETTINGS_ENDPOINT) ?? false)
+        let isSettingsEndpoint = isSettingsPath(request.path)
         
         if isSettingsEndpoint, let response = response, (response.statusCode == Constants.HTTP_STATUS_CODE_400 || response.statusCode == Constants.HTTP_STATUS_CODE_401) {
             return Constants.SETTINGS_MAX_RETRY_ATTEMPTS
@@ -201,8 +207,7 @@ class NetworkClient: NetworkClientInterface {
 
                 // Final retry failed - send debug event and log
                 if attempt > 1 && shouldSendDebugEvent(for: updatedRequestModel) {
-                    let debugEventProps = createNetworkAndRetryDebugEvent(request: updatedRequestModel, response: responseModel)
-                    DebuggerServiceUtil.sendDebugEventToWingify(eventProps: removeNullValues(debugEventProps))
+                    sendRetryDebugEvent(request: updatedRequestModel, response: responseModel)
                 }
 
                 if error != nil &&  !updatedRequestModel.eventName.contains(EventEnum.VWO_DEBUGGER_EVENT.rawValue) {
@@ -237,8 +242,7 @@ class NetworkClient: NetworkClientInterface {
             
             // Send debug event to dashboard only when request succeeds after retries
             if attempt > 1 && shouldSendDebugEvent(for: updatedRequestModel) {
-                let debugEventProps = createNetworkAndRetryDebugEvent(request: updatedRequestModel, response: responseModel)
-                DebuggerServiceUtil.sendDebugEventToWingify(eventProps: removeNullValues(debugEventProps))
+                sendRetryDebugEvent(request: updatedRequestModel, response: responseModel)
             }
             
             completion(responseModel)
@@ -291,8 +295,7 @@ class NetworkClient: NetworkClientInterface {
                 responseModel.totalAttempts = attempt - 1  // Number of retries (excluding initial attempt)
 
                 if attempt > 1 && shouldSendDebugEvent(for: updatedRequestModel) {
-                    let debugEventProps = createNetworkAndRetryDebugEvent(request: updatedRequestModel, response: responseModel)
-                    DebuggerServiceUtil.sendDebugEventToWingify(eventProps: removeNullValues(debugEventProps))
+                    sendRetryDebugEvent(request: updatedRequestModel, response: responseModel)
                 }
 
                 if !updatedRequestModel.eventName.contains(EventEnum.VWO_DEBUGGER_EVENT.rawValue) {
@@ -308,7 +311,7 @@ class NetworkClient: NetworkClientInterface {
                 }
                 
                 // Check for invalid credentials
-                let isSettingsEndpoint = (updatedRequestModel.path?.contains(Constants.SETTINGS_ENDPOINT) ?? false)
+                let isSettingsEndpoint = isSettingsPath(updatedRequestModel.path)
                 if isSettingsEndpoint && (responseModel.statusCode != Constants.HTTP_STATUS_CODE_200) && (responseModel.totalAttempts != Constants.MAX_RETRY_ATTEMPTS) {
                     LoggerService.log(level: .error, key: "INVALID_CREDENTIALS", details: nil)
                     LoggerService.errorLog(
@@ -325,6 +328,16 @@ class NetworkClient: NetworkClientInterface {
         }
     }
     
+    /// Sends the post-retry `vwo_sdkDebug` event, including the account so disable mode can block it.
+    private func sendRetryDebugEvent(request: RequestModel, response: ResponseModel) {
+        let debugEventProps = createNetworkAndRetryDebugEvent(request: request, response: response)
+        DebuggerServiceUtil.sendDebugEventToWingify(
+            eventProps: removeNullValues(debugEventProps),
+            accountId: request.accountId,
+            sdkKey: request.sdkKey
+        )
+    }
+
     func removeNullValues(_ dictionary: [String: Any?]) -> [String: Any] {
         return dictionary.compactMapValues { $0 }
     }
@@ -381,6 +394,12 @@ class NetworkClient: NetworkClientInterface {
                     msgPlaceholder["apiName"] = apiEnum.rawValue
                     extraDataForMessage = "event: \(eventName)"
                 }
+            } else if request.path?.contains(Constants.SETTINGS_PULL_ENDPOINT) == true {
+                apiEnum = .updateSettings
+                msgPlaceholder["apiName"] = apiEnum.rawValue
+            } else if request.path?.contains(Constants.SETTINGS_ENDPOINT) == true {
+                apiEnum = .Init
+                msgPlaceholder["apiName"] = apiEnum.rawValue
             } else if ((request.path?.contains(UrlEnum.setUserAlias.rawValue)) != nil) {
                 apiEnum = .setUserAlias
                 msgPlaceholder["apiName"] = apiEnum.rawValue
@@ -425,6 +444,10 @@ class NetworkClient: NetworkClientInterface {
                 if let apiName = getApiNameFromEventName(eventName), !apiName.isEmpty {
                     debugEventProps["an"] = apiName
                 }
+            } else if request.path?.contains(Constants.SETTINGS_PULL_ENDPOINT) == true {
+                debugEventProps["an"] = ApiEnum.updateSettings.rawValue
+            } else if request.path?.contains(Constants.SETTINGS_ENDPOINT) == true {
+                debugEventProps["an"] = ApiEnum.Init.rawValue
             }
             
             

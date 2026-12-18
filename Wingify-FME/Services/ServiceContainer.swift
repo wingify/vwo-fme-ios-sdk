@@ -40,6 +40,7 @@ class ServiceContainer {
     // Optional storage service exposure if needed by callers
     // Initialize with account info for multi-instance support
     internal var storage: StorageService? = StorageService()
+    let panicManager: PanicManager
 
     /**
      * Controls outbound network for this API call.
@@ -149,11 +150,28 @@ class ServiceContainer {
         // We'll set the serviceContainer reference after initialization
         self.syncManager = SyncManager()
         self.aliasIdentifierManager = AliasIdentifierManager()
+        self.panicManager = PanicManager.getInstance(
+            accountId: settingsManager?.accountId ?? options.accountId ?? 0,
+            sdkKey: settingsManager?.sdkKey ?? options.sdkKey ?? ""
+        )
         
         // Now that all properties are initialized, we can use self
         // Set the serviceContainer reference and register it
         self.syncManager.setServiceContainer(self)
         self.aliasIdentifierManager.setServiceContainer(self, options: options)
+
+        // When panic/disable mode turns on, drop any events already waiting in the batch queue.
+        self.panicManager.setOnPanicActivated { [weak self] in
+            guard let self = self else { return }
+            let discardedCount = self.syncManager.discardQueuedEvents()
+            if discardedCount > 0 {
+                self.getLoggerService()?.log(
+                    level: .info,
+                    key: "EVENTS_DISCARDED_DUE_TO_PANIC_MODE",
+                    details: ["count": "\(discardedCount)"]
+                )
+            }
+        }
         
         // Set account info in StorageService for multi-instance support
         self.storage?.setAccountInfo(accountId: getAccountId(), sdkKey: getSdkKey())
@@ -296,6 +314,18 @@ class ServiceContainer {
     
     func getSdkKey() -> String {
         return settingsManager?.sdkKey ?? options.sdkKey ?? ""
+    }
+
+    /// Triggers a forced settings fetch when panic clears or the server bumps the refresh timestamp.
+    ///
+    /// Delegates to ``PanicManager`` so overlapping refresh requests are deduplicated and lifecycle
+    /// events are logged via this container's ``LoggerService``.
+    /// - Parameter isRefreshFromPanicClear: whether this refresh was triggered by disable mode clearing.
+    func triggerForceRefresh(isRefreshFromPanicClear: Bool = false) {
+        panicManager.triggerForceRefresh(
+            isRefreshFromPanicClear: isRefreshFromPanicClear,
+            logger: getLoggerService()
+        )
     }
 }
 

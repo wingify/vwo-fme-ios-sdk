@@ -81,6 +81,7 @@
 		BAFC4B1C2FC861390087E01B /* SettingUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A942FC861390087E01B /* SettingUtil.swift */; };
 		BAFC4B1D2FC861390087E01B /* HoldoutGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A472FC861390087E01B /* HoldoutGroup.swift */; };
 		BAFC4B1E2FC861390087E01B /* HoldoutGroupServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4AE22FC861390087E01B /* HoldoutGroupServiceTests.swift */; };
+		BAFC4E022FD2D0010087E01B /* PanicManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4E012FD2D0010087E01B /* PanicManagerTests.swift */; };
 		BAFC4B1F2FC861390087E01B /* SyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A1B2FC861390087E01B /* SyncManager.swift */; };
 		BAFC4B202FC861390087E01B /* SettingsQueryParams.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A352FC861390087E01B /* SettingsQueryParams.swift */; };
 		BAFC4B212FC861390087E01B /* HoldoutGroupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A7D2FC861390087E01B /* HoldoutGroupService.swift */; };
@@ -190,6 +191,7 @@
 		BAFC4B872FC861390087E01B /* EventDataManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A1A2FC861390087E01B /* EventDataManager.swift */; };
 		BAFC4B882FC861390087E01B /* Visitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A422FC861390087E01B /* Visitor.swift */; };
 		BAFC4B892FC861390087E01B /* StorageConnectorProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4A702FC861390087E01B /* StorageConnectorProvider.swift */; };
+		BAFC4D782FD2C3190087E01B /* PanicManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4D772FD2C3190087E01B /* PanicManager.swift */; };
 		BAFC4C012FC861390087E01B /* UserTrackingUsageUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4C002FC861390087E01B /* UserTrackingUsageUtil.swift */; };
 		BAFC4C132FC861390087E01B /* InternalEventSamplingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4C102FC861390087E01B /* InternalEventSamplingSettings.swift */; };
 		BAFC4C142FC861390087E01B /* InternalEventSamplingUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFC4C112FC861390087E01B /* InternalEventSamplingUtil.swift */; };
@@ -379,9 +381,11 @@
 		BAFC4AE02FC861390087E01B /* WingifyFacadeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WingifyFacadeTests.swift; sourceTree = "<group>"; };
 		BAE7B6502F67FCF9003FC298 /* UserConsentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserConsentTests.swift; sourceTree = "<group>"; };
 		BAFC4AE22FC861390087E01B /* HoldoutGroupServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldoutGroupServiceTests.swift; sourceTree = "<group>"; };
+		BAFC4E012FD2D0010087E01B /* PanicManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanicManagerTests.swift; sourceTree = "<group>"; };
 		BAFC4AE32FC861390087E01B /* TestDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestDataLoader.swift; sourceTree = "<group>"; };
 		BAFC4AE42FC861390087E01B /* VWO_FMETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VWO_FMETests.swift; sourceTree = "<group>"; };
 		BAFC4AE62FC861390087E01B /* OffineEventData.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = OffineEventData.xcdatamodel; sourceTree = "<group>"; };
+		BAFC4D772FD2C3190087E01B /* PanicManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanicManager.swift; sourceTree = "<group>"; };
 		BAFC4C002FC861390087E01B /* UserTrackingUsageUtil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserTrackingUsageUtil.swift; sourceTree = "<group>"; };
 		BAFC4C082FC861390087E01B /* ErrorLogSamplingCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorLogSamplingCategory.swift; sourceTree = "<group>"; };
 		BAFC4C102FC861390087E01B /* InternalEventSamplingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InternalEventSamplingSettings.swift; sourceTree = "<group>"; };
@@ -710,6 +714,7 @@
 		BAFC4A842FC861390087E01B /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				BAFC4D772FD2C3190087E01B /* PanicManager.swift */,
 				BAFC4A7B2FC861390087E01B /* AliasIdentifierManager.swift */,
 				BAFC4A7C2FC861390087E01B /* CampaignDecisionService.swift */,
 				BAFC4A7D2FC861390087E01B /* HoldoutGroupService.swift */,
@@ -992,11 +997,20 @@
 				BAFC4AD42FC861390087E01B /* UsageStats */,
 				BAFC4ADF2FC861390087E01B /* Utility */,
 				BAFC4AE12FC861390087E01B /* Wingify */,
+				BAFC4E032FD2D0010087E01B /* Services */,
 				BAFC4AE22FC861390087E01B /* HoldoutGroupServiceTests.swift */,
 				BAFC4AE32FC861390087E01B /* TestDataLoader.swift */,
 				BAFC4AE42FC861390087E01B /* VWO_FMETests.swift */,
 			);
 			path = "Wingify-FMETests";
+			sourceTree = "<group>";
+		};
+		BAFC4E032FD2D0010087E01B /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				BAFC4E012FD2D0010087E01B /* PanicManagerTests.swift */,
+			);
+			path = Services;
 			sourceTree = "<group>";
 		};
 		BAFC4DB22FD6AA510087E01B /* VWO-FME */ = {
@@ -1189,6 +1203,7 @@
 				BAFC4B042FC861390087E01B /* LogLevelEnum.swift in Sources */,
 				BAFC4B052FC861390087E01B /* DebuggerServiceUtil.swift in Sources */,
 				BAFC4B072FC861390087E01B /* Event.swift in Sources */,
+				BAFC4DB32FD6AA510087E01B /* VWOExports.swift in Sources */,
 				BAFC4B0A2FC861390087E01B /* WingifyUserContext.swift in Sources */,
 				BAFC4B0B2FC861390087E01B /* GetFlagAPI.swift in Sources */,
 				GF00B0012FC861390087E01B /* GetFlagsAPI.swift in Sources */,
@@ -1221,6 +1236,7 @@
 				BAFC4B2A2FC861390087E01B /* FmeSession.swift in Sources */,
 				BAFC4B2B2FC861390087E01B /* Metric.swift in Sources */,
 				BAFC4B2C2FC861390087E01B /* RequestHandler.swift in Sources */,
+				BAFC4D782FD2C3190087E01B /* PanicManager.swift in Sources */,
 				BAFC4B2E2FC861390087E01B /* UrlEnum.swift in Sources */,
 				BAFC4B2F2FC861390087E01B /* ProductConfig.swift in Sources */,
 				BAFC4B312FC861390087E01B /* EventBatchQueryParams.swift in Sources */,
@@ -1316,6 +1332,7 @@
 				BAFC4B162FC861390087E01B /* SettingUtilTests.swift in Sources */,
 				BAFC4B1A2FC861390087E01B /* FeatureTests.swift in Sources */,
 				BAFC4B1E2FC861390087E01B /* HoldoutGroupServiceTests.swift in Sources */,
+				BAFC4E022FD2D0010087E01B /* PanicManagerTests.swift in Sources */,
 				BAFC4B232FC861390087E01B /* DataTypeUtilTests.swift in Sources */,
 				BAFC4B2D2FC861390087E01B /* VWO_FMETests.swift in Sources */,
 				BAFC4B372FC861390087E01B /* UsageStatsTests.swift in Sources */,
@@ -1489,6 +1506,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEFINES_MODULE = YES;
+				ENABLE_TESTABILITY = YES;
 				DEVELOPMENT_TEAM = DBN26NC8KE;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;

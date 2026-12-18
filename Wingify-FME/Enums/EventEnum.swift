@@ -59,6 +59,9 @@ enum EventEnum: String {
     /** Holdout exclusion event*/
     case VWO_HOLDOUT_EVENT = "vwo_holdout"
 
+    /** Disable-mode control ping */
+    case VWO_COLLECT_CONTROL_PING = "vwo_collectControlPing"
+
     /**
      * User-tracking event sent when `getFlag` evaluates a user without dispatching `vwo_variationShown`.
      * Server event name: `vwo_feTrackUsage`. Used only when user tracking billing is enabled (`Settings.isMAU == true`).

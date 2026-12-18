@@ -33,6 +33,7 @@ class SettingsManager {
     var port: Int = 0
     var protocolType: String = "https"
     var isSettingsFetchInProgress = false
+    private var isPullFetchInProgress = false
 
     var isGatewayServiceProvided: Bool = false
     private var localStorageService = StorageService()
@@ -66,6 +67,11 @@ class SettingsManager {
     /// - Parameter logger: The LoggerService instance to use for logging
     func setLoggerService(_ logger: LoggerService?) {
         self.loggerService = logger
+    }
+
+    /// Logger registered for this account. Used when a DaCDN reply arrives before a client exists.
+    func getLoggerService() -> LoggerService? {
+        return loggerService
     }
     
     /// Creates or returns an existing instance of `SettingsManager` for the specific account.
@@ -226,8 +232,11 @@ class SettingsManager {
      * - Parameters:
      *   - completion: A closure to be executed once the fetch is complete, with the fetched settings.
      */
-    private func fetchAndCacheServerSettings(completion: @escaping (Settings?) -> Void) {
-        self.fetchSettings(completion: completion)
+    private func fetchAndCacheServerSettings(
+        endpoint: String = Constants.SETTINGS_ENDPOINT,
+        completion: @escaping (Settings?) -> Void
+    ) {
+        self.fetchSettings(endpoint: endpoint, completion: completion)
     }
     
     /**
@@ -270,11 +279,23 @@ class SettingsManager {
      * Fetches settings from the server.
      *
      * - Parameters:
+     *   - endpoint: Path to GET. Force refresh and re-enable use ``Constants/SETTINGS_PULL_ENDPOINT``.
      *   - completion: A closure to be executed once the fetch is complete, with the fetched settings.
      */
-    private func fetchSettings(completion: @escaping (Settings?) -> Void) {
+    private func fetchSettings(
+        endpoint: String = Constants.SETTINGS_ENDPOINT,
+        completion: @escaping (Settings?) -> Void
+    ) {
+        let isPull = endpoint == Constants.SETTINGS_PULL_ENDPOINT
+        let apiName = isPull ? ApiEnum.updateSettings.rawValue : ApiEnum.Init.rawValue
         guard !sdkKey.isEmpty else {
-            LoggerService.errorLog(key: "ERROR_FETCHING_SETTINGS", data: ["err":"SDK Key and Account ID are required to fetch settings. Aborting!"],debugData: ["an":ApiEnum.Init.rawValue])
+            LoggerService.errorLog(
+                key: "ERROR_FETCHING_SETTINGS",
+                data: ["err":"SDK Key and Account ID are required to fetch settings. Aborting!"],
+                debugData: ["an": apiName],
+                accountId: accountId,
+                sdkKey: sdkKey
+            )
             completion(nil)
             return
         }
@@ -291,34 +312,53 @@ class SettingsManager {
         options["sn"] = SDKMetaUtil.name
         options["sv"] = SDKMetaUtil.version
         
-        let request = RequestModel(url: UrlService.getBaseUrl(for: .get),
+        var request = RequestModel(url: UrlService.getBaseUrl(for: .get),
                                    method: HTTPMethod.get.rawValue,
-                                   path: Constants.SETTINGS_ENDPOINT,
+                                   path: endpoint,
                                    query: options,
                                    body: nil,
                                    headers: nil,
                                    scheme: protocolType,
                                    port: port,
                                    timeout: networkTimeout)
+        request.accountId = accountId
+        request.sdkKey = sdkKey
         
-        self.isSettingsFetchInProgress = true
+        if isPull {
+            self.isPullFetchInProgress = true
+        } else {
+            self.isSettingsFetchInProgress = true
+        }
 
         NetworkManager.get(request) { result in
-            self.isSettingsFetchInProgress = false
+            if isPull {
+                self.isPullFetchInProgress = false
+            } else {
+                self.isSettingsFetchInProgress = false
+            }
             let error = result.errorMessage
             if let data = result.data2, error == nil {
                 if let settingsObj = try? JSONDecoder().decode(Settings.self, from: data) {
                     let validedSetting = SettingsSchema().isSettingsValid(settingsObj)
                     if !validedSetting {
                         self.isSettingsValid = false
-                        LoggerService.errorLog(key: "INVALID_SETTINGS_SCHEMA", data: ["err": "Setting is invalid"],debugData: ["an": ApiEnum.Init.rawValue])
+                        LoggerService.errorLog(
+                            key: "INVALID_SETTINGS_SCHEMA",
+                            data: ["err": "Setting is invalid"],
+                            debugData: ["an": apiName],
+                            accountId: self.accountId,
+                            sdkKey: self.sdkKey
+                        )
                         completion(nil)
                         return
                     }
                     // Use instance-specific logger if available, otherwise fallback to static logger
                     self.loggerService?.log(level: .info, key: "SETTINGS_FETCH_SUCCESS", details: [:]) ?? LoggerService.log(level: .info, key: "SETTINGS_FETCH_SUCCESS", details: [:])
-                    self.saveSettingInUserDefaults(settingObj: settingsObj)
-                    self.saveSettingExpiryInUserDefault()
+                    // A stale force-refresh response is still fetched, but it must not replace the stored snapshot.
+                    if self.shouldPersistFetchedSettings(settingsObj) {
+                        self.saveSettingInUserDefaults(settingObj: settingsObj)
+                        self.saveSettingExpiryInUserDefault()
+                    }
                     self.settingsFetchTime = Date().currentTimeMillis() - startTime
                     self.isSettingsValid = true
                     completion(settingsObj)
@@ -326,8 +366,10 @@ class SettingsManager {
                     LoggerService.errorLog(
                         key: "INVALID_SETTINGS_SCHEMA",
                         data: ["err": "Setting is invalid"],
-                        debugData: ["an": ApiEnum.Init.rawValue],
-                        shouldSendToVWO: false
+                        debugData: ["an": apiName],
+                        shouldSendToVWO: false,
+                        accountId: self.accountId,
+                        sdkKey: self.sdkKey
                     )
 
                     completion(nil)
@@ -345,7 +387,7 @@ class SettingsManager {
                         completion(nil)
                     }
                 } else {
-                    LoggerService.errorLog(key: "ERROR_FETCHING_SETTINGS", data: ["err":"\(result.errorMessage ?? "Unknown error")"],debugData: ["an":ApiEnum.Init.rawValue])
+                    LoggerService.errorLog(key: "ERROR_FETCHING_SETTINGS", data: ["err":"\(result.errorMessage ?? "Unknown error")"],debugData: ["an": apiName], accountId: self.accountId, sdkKey: self.sdkKey)
                     completion(nil)
                 }
             }
@@ -357,15 +399,27 @@ class SettingsManager {
      *
      * - Parameters:
      *   - forceFetch: A boolean indicating whether to force a fetch from the server.
+     *   - endpoint: Path to GET. Force refresh and re-enable pass ``Constants/SETTINGS_PULL_ENDPOINT``.
+     *     Polling and init keep the default ``Constants/SETTINGS_ENDPOINT``.
      *   - completion: A closure to be executed once the fetch is complete, with the fetched settings.
      */
-    func getSettings(forceFetch: Bool, completion: @escaping (Settings?) -> Void) {
-        if self.isSettingsFetchInProgress {
+    func getSettings(
+        forceFetch: Bool,
+        endpoint: String = Constants.SETTINGS_ENDPOINT,
+        completion: @escaping (Settings?) -> Void
+    ) {
+        let isPull = endpoint == Constants.SETTINGS_PULL_ENDPOINT
+        if isPull {
+            if self.isPullFetchInProgress {
+                completion(nil)
+                return
+            }
+        } else if self.isSettingsFetchInProgress {
             return
         }
         
         if (forceFetch) {
-            fetchAndCacheServerSettings(completion: completion)
+            fetchAndCacheServerSettings(endpoint: endpoint, completion: completion)
         } else {
             self.fetchFromCacheOrServer(completion: completion)
         }
@@ -380,6 +434,12 @@ class SettingsManager {
         return localStorageService.loadSettings()
     }
     
+    /// Older or duplicate snapshots stay out of storage. The in-memory SDK keeps the newer settings.
+    private func shouldPersistFetchedSettings(_ settings: Settings) -> Bool {
+        PanicManager.getInstance(accountId: accountId, sdkKey: sdkKey)
+            .shouldPersistSettingsSnapshot(settings: settings)
+    }
+
     /**
      * Saves settings to user defaults.
      *

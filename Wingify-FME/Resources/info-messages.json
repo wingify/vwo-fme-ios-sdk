@@ -43,12 +43,26 @@
   "GET_ALIAS_AFTER_SET_SUCCESS": "Successfully retrieved alias",
   "GET_ALIAS_SUCCESS": "Successfully retrieved alias for IDs:{ids}",
 
-  "STORED_HOLDOUT_DECISION_FOUND": "User id: {userId} already part of holdout id: {holdoutId} feature key: {featureKey}.",
-  "HOLDOUT_SHOULD_EXCLUDE_USER": "User {userId} ({bucketValue}%) is in HOLDOUT named: {holdoutGroupName} with targeted traffic percent: {percentTraffic}% for feature with id: {featureId}.",
+  "STORED_HOLDOUT_DECISION_FOUND": "User id: {userId} already part of holdout id: {holdoutId} feature key: {featureKey}",
+  "HOLDOUT_SHOULD_EXCLUDE_USER": "User {userId} ({bucketValue}%) is in HOLDOUT named: {holdoutGroupName} with targeted traffic percent: {percentTraffic}% for feature with id: {featureId}",
   "USER_IN_HOLDOUT_GROUP": "User {userId} is in holdout group {holdoutGroupName} for feature {featureKey} - feature excluded",
-  "HOLDOUT_SEGMENTATION_SKIP": "Holdout segmentation skipped for holdout: {holdoutGroupName} because segments is null/empty.",
+  "HOLDOUT_SEGMENTATION_SKIP": "Holdout segmentation skipped for holdout: {holdoutGroupName} because segments is null/empty",
   "SEGMENTATION_FAILED_HOLDOUT": "Segmentation failed for holdout ID:{holdoutId} for user ID:{userId}",
   "SEGMENTATION_PASSED_HOLDOUT": "Segmentation passed for holdout ID:{holdoutId} for user ID:{userId}",
-  "USER_EXCLUDED_DUE_TO_HOLDOUT": "User {userId} excluded due to holdout group {holdoutGroupName} for feature key: {featureKey}.",
-  "USER_NOT_EXCLUDED_DUE_TO_HOLDOUT": "User {userId} not excluded due to holdout because no applicable holdout groups matched for feature key: {featureKey}."
+  "USER_EXCLUDED_DUE_TO_HOLDOUT": "User {userId} excluded due to holdout group {holdoutGroupName} for feature key: {featureKey}",
+  "USER_NOT_EXCLUDED_DUE_TO_HOLDOUT": "User {userId} not excluded due to holdout because no applicable holdout groups matched for feature key: {featureKey}",
+
+  "API_BLOCKED_BY_PANIC_MODE": "API {apiName} is blocked because SDK is in disable mode.",
+  "SDK_INIT_EVENT_BLOCKED": "SDK init event {eventName} was not sent because SDK is in disable mode.",
+  "PANIC_MODE_ACTIVATED": "SDK is in disable mode (disable timestamp: {panicTs}). All client-facing API calls will not execute until the SDK is enabled again.",
+  "PANIC_MODE_CLEARED_VIA_SETTINGS": "SDK enabled again via settings update. Feature flag evaluations have resumed.",
+  "PANIC_MODE_CLEARED_VIA_RESPONSE": "SDK enabled again via network response. Feature flag evaluations have resumed.",
+  "PANIC_MODE_TIMESTAMP_UPDATED": "SDK disable mode control timestamp updated to {panicTs}.",
+  "SDK_REENABLED": "SDK is enabled again and updated settings fetched.",
+  "FORCE_REFRESH_TRIGGERED": "Force settings refresh triggered by {source} (refresh timestamp: {refreshTs}). Fetching latest settings.",
+  "FORCE_REFRESH_COMPLETED": "Force settings refresh completed. SDK is now running with updated settings.",
+  "EVENTS_DISCARDED_DUE_TO_PANIC_MODE": "Discarded {count} queued batch event(s) because SDK entered disable mode.",
+  "SETTINGS_SNAPSHOT_STALE": "Rejecting stale/duplicate settings snapshot. Incoming: {incoming}, Last seen: {lastSeen}",
+  "SETTINGS_UPDATE_SKIPPED_STALE": "Skipped applying settings because snapshot timestamp {timestamp} is stale or duplicate.",
+  "POLLING_SETTINGS_STALE": "Skipped polling settings update because snapshot timestamp {timestamp} is stale or duplicate."
 }

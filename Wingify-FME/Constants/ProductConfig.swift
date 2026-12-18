@@ -18,6 +18,7 @@ struct SDKConfigurationProfile {
     let servingUrl:String
     let collectionUrl:String
     let settingsEndpoint: String
+    let settingsPullEndpoint: String
     let eventBatchEndpoint: String
     let userContextTypeName: String
     let clientErrorDomain: String
@@ -42,6 +43,7 @@ enum ProductConfig {
         servingUrl:"dev.visualwebsiteoptimizer.com",
         collectionUrl:"dev.visualwebsiteoptimizer.com",
         settingsEndpoint: "/server-side/v2-settings",
+        settingsPullEndpoint: "/server-side/v2-pull",
         eventBatchEndpoint: "/server-side/batch-events-v2",
         userContextTypeName: "VWOUserContext",
         clientErrorDomain: "VWOClient",
@@ -63,6 +65,7 @@ enum ProductConfig {
         servingUrl:"edge.wingify.net",
         collectionUrl:"collect.wingify.net",
         settingsEndpoint: "/server-side/v2-settings",
+        settingsPullEndpoint: "/server-side/v2-pull",
         eventBatchEndpoint: "/server-side/batch-events-v2",
         userContextTypeName: "WingifyUserContext",
         clientErrorDomain: "WingifyClient",

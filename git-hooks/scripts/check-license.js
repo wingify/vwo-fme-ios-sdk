@@ -18,7 +18,7 @@ const checkLicenseUtil = require('./utils/CheckLicenseUtil');
 
 console.time('Execution time for License and Copyright');
 const isSuccess = checkLicenseUtil.checkLicenseAndCopyright({
-  year: '2024-2025',
+  year: '2024-2026',
   author: 'Wingify Software Pvt. Ltd.',
   paths: 'VWO-FME/',
   stoppingCriteria: '\\*\\/',

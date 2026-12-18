@@ -198,6 +198,7 @@ enum SDKState {
                 .setNetworkMonitoring()
                 .setSegmentation()
                 .initPolling()
+                .registerForceRefreshHandler()
                 .getSettings(forceFetch: false) { result in
                     
                     guard let settingObj = result else {
@@ -235,10 +236,14 @@ enum SDKState {
                     // Create service container for events
                     let serviceContainer = client.createServiceContainer()
                     
+                    let isPanicActive = serviceContainer?.panicManager.isPanicActive() ?? false
                     if options.sdkName == Constants.SDK_NAME {  // Don't call sendSdkInitEvent for hybrid SDKs
+                        // Logs the disable-mode skip only when this start would have sent vwo_fmeSdkInit.
                         sendSdkInitEvent(client: client, serviceContainer: serviceContainer)
                     }
-                    sendUsageStats(sdkInitTime: sdkInitTime, client: client, serviceContainer: serviceContainer)
+                    if !isPanicActive {
+                        sendUsageStats(sdkInitTime: sdkInitTime, client: client, serviceContainer: serviceContainer)
+                    }
                     
                     DispatchQueue.main.async {
                         completion(.success(WingifyInitSuccess.initializationSuccess.message))
@@ -456,11 +461,9 @@ enum SDKState {
         context: WingifyUserContext,
         completion: @escaping (FlagCollection) -> Void
     ) {
-        getFlags(
+        getDefaultInstance()?.fetchFlags(
             flagNames: flagNames,
             context: context,
-            shouldSendTrackingCalls: false,
-            shouldSendUserTrackCalls: true,
             completion: completion
         )
     }
@@ -663,11 +666,16 @@ enum SDKState {
         context: WingifyUserContext,
         completion: @escaping (FlagCollection) -> Void
     ) {
-        getFlags(
+        guard let client = wingifyClient else {
+            completion(FlagCollection.createDisabled(flagNames: flagNames, fallbackContext: context))
+            return
+        }
+        client.getFlags(
             flagNames: flagNames,
             context: context,
             shouldSendTrackingCalls: false,
             shouldSendUserTrackCalls: true,
+            apiName: ApiEnum.fetchFlags.rawValue,
             completion: completion
         )
     }
@@ -742,8 +750,18 @@ enum SDKState {
     
     // Sets alias for a user
     public func setAlias(from userContext: WingifyUserContext, to alias: String) {
+        let apiName = "setAlias"
         // Get ServiceContainer for this instance to ensure correct account context
         let serviceContainer = wingifyClient?.createServiceContainer()
+        if let container = serviceContainer, container.panicManager.isPanicActive() {
+            container.getLoggerService()?.log(
+                level: .info,
+                key: "API_BLOCKED_BY_PANIC_MODE",
+                details: ["apiName": apiName]
+            )
+            NetworkUtil.sendPanicHeartbeat(context: userContext, serviceContainer: container)
+            return
+        }
         // Use instance-specific alias manager from ServiceContainer
         if let container = serviceContainer {
             container.getAliasIdentifierManager().setAlias(from: userContext, to: alias, serviceContainer: container)

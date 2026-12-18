@@ -157,19 +157,142 @@ final class FetchFlagsAndExposeResultTests: XCTestCase {
         XCTAssertFalse(collection.get("feature1").exposeResult())
     }
 
+    func testGetFlagsAndFetchFlagsAreBlockedWhilePanicModeIsActive() {
+        let logTransport = MockLogTransport()
+        let integrations = MockIntegrationCallback()
+        let network = RecordingNetworkClient(sdkKey: "panic-getflags-test")
+        let previousConfig = NetworkManager.config
+        var testConfig = previousConfig ?? GlobalRequestModel()
+        if testConfig.baseUrl?.isEmpty != false {
+            testConfig.baseUrl = "https://example.test"
+        }
+        NetworkManager.config = testConfig
+        NetworkManager.replaceClientForTesting(network)
+        defer {
+            NetworkManager.config = previousConfig
+            NetworkManager.replaceClientForTesting(NetworkClient())
+        }
+
+        let (fme, client) = makeClient(
+            accountId: 990_016,
+            sdkKey: "panic-getflags-test",
+            integrations: integrations,
+            logLevel: .debug,
+            logTransport: logTransport,
+            shouldTriggerIntegrationCallbackAlways: true
+        )
+        waitUntilLogManagerUses(logTransport)
+
+        let sameUser = WingifyUserContext(id: "user_id", customVariables: [:])
+        let enabled = getFlags(
+            fme,
+            names: ["feature1"],
+            context: sameUser,
+            shouldSendTrackingCalls: false,
+            shouldSendUserTrackCalls: false
+        ).get("feature1")
+        XCTAssertTrue(enabled.isEnabled())
+        XCTAssertEqual(enabled.getVariable(key: "int", defaultValue: 0) as? Int, 10)
+        XCTAssertTrue(integrations.executeCalled)
+
+        let panicTs = Int64(Date().timeIntervalSince1970 * 1000)
+        let panicResult = client.createServiceContainer()?.panicManager.applyResponseControl(
+            responseData: "{\"panicMode\":\(panicTs)}",
+            logger: nil
+        )
+        XCTAssertEqual(panicResult?.isPanicActive, true)
+        integrations.executeCalled = false
+        network.reset()
+
+        let pingExpectation = expectation(description: "control pings")
+        pingExpectation.expectedFulfillmentCount = 4
+        network.onControlPing = { pingExpectation.fulfill() }
+
+        let sameUserGetFlags = getFlags(
+            fme,
+            names: ["feature1"],
+            context: sameUser,
+            shouldSendTrackingCalls: true,
+            shouldSendUserTrackCalls: true
+        ).get("feature1")
+        let sameUserFetch = fetchFlags(fme, names: ["feature1"], context: sameUser).get("feature1")
+
+        let newUser = WingifyUserContext(id: "new_user", customVariables: [:])
+        let newUserGetFlags = getFlags(
+            fme,
+            names: ["feature1"],
+            context: newUser,
+            shouldSendTrackingCalls: true,
+            shouldSendUserTrackCalls: true
+        ).get("feature1")
+        let newUserFetch = fetchFlags(fme, names: ["feature1"], context: newUser).get("feature1")
+
+        for flag in [sameUserGetFlags, sameUserFetch, newUserGetFlags, newUserFetch] {
+            XCTAssertFalse(flag.isEnabled())
+            XCTAssertEqual(flag.getVariable(key: "int", defaultValue: 0) as? Int, 0)
+            XCTAssertTrue(flag.getVariables().isEmpty)
+            XCTAssertFalse(flag.exposeResult())
+        }
+        XCTAssertFalse(integrations.executeCalled)
+        XCTAssertNil(variationShownSent(featureKey: "feature1", context: newUser, client: client))
+
+        wait(for: [pingExpectation], timeout: 8)
+
+        let messages = logTransport.loggedMessages.map(\.message)
+        XCTAssertTrue(messages.contains { $0.contains("API getFlags is blocked because SDK is in disable mode.") })
+        XCTAssertTrue(messages.contains { $0.contains("API fetchFlags is blocked because SDK is in disable mode.") })
+        XCTAssertTrue(messages.contains { $0.contains("vwo_collectControlPing") })
+        XCTAssertFalse(network.eventNames().contains(EventEnum.vwoVariationShown.rawValue))
+        XCTAssertEqual(
+            network.eventNames().filter { $0 == EventEnum.VWO_COLLECT_CONTROL_PING.rawValue }.count,
+            4
+        )
+
+        _ = client.createServiceContainer()?.panicManager.applyResponseControl(responseData: "{}", logger: nil)
+    }
+
     // MARK: - Helpers
 
     private func makeClient(
-        settingsFile: SettingsTestJson = .OnlyRolloutSettings
+        settingsFile: SettingsTestJson = .OnlyRolloutSettings,
+        accountId: Int = 123456,
+        sdkKey: String = "sdk-key",
+        integrations: IntegrationCallback? = nil,
+        logLevel: LogLevelEnum = .error,
+        logTransport: LogTransport? = nil,
+        shouldTriggerIntegrationCallbackAlways: Bool = false
     ) -> (WingifyFme, WingifyClient) {
         let settings = FlagTestDataLoader.loadTestData(jsonFileName: settingsFile.jsonFileName)
         XCTAssertNotNil(settings)
-        let options = WingifyInitOptions(sdkKey: "sdk-key", accountId: 123456, isUsageStatsDisabled: true)
+        let options = WingifyInitOptions(
+            sdkKey: sdkKey,
+            accountId: accountId,
+            logLevel: logLevel,
+            integrations: integrations,
+            logTransport: logTransport,
+            isUsageStatsDisabled: true,
+            shouldTriggerIntegrationCallbackAlways: shouldTriggerIntegrationCallbackAlways
+        )
         let builder = WingifyBuilder(options: options)
         _ = builder.setLogger().setSettingsManager()
         let client = WingifyClient(options: options, settingObj: settings, wingifyBuilder: builder)
         client.isSettingsValid = true
         return (WingifyFme(wingifyClient: client), client)
+    }
+
+    /// `LogManager` publishes its singleton asynchronously. Wait until this transport is the one in use.
+    private func waitUntilLogManagerUses(_ transport: MockLogTransport) {
+        let manager = LogManager(config: ["prefix": ""], logLevel: .debug, logTransport: transport)
+        let ready = expectation(description: "log manager")
+        func poll() {
+            if LogManager.instance === manager {
+                ready.fulfill()
+            } else {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.01, execute: poll)
+            }
+        }
+        poll()
+        wait(for: [ready], timeout: 2)
     }
 
     private func fetchFlags(
@@ -233,5 +356,64 @@ final class FetchFlagsAndExposeResultTests: XCTestCase {
             return number.boolValue
         }
         return nil
+    }
+}
+
+/// Records event names from POST bodies so panic tests can see control pings without a live network.
+///
+/// `NetworkManager` is process-wide. A `vwo_variationShown` queued by an earlier test on
+/// `DispatchQueue.global(qos: .background)` can land here during the heartbeat wait.
+/// On the iOS 26.2 runner that background work is late enough to fail the assertion; on
+/// iOS 18.5 it has already finished. Only events for this SDK key are recorded.
+private final class RecordingNetworkClient: NetworkClientInterface {
+    private let lock = NSLock()
+    private var names: [String] = []
+    private let sdkKey: String
+    var onControlPing: (() -> Void)?
+
+    init(sdkKey: String) {
+        self.sdkKey = sdkKey
+    }
+
+    func GET(request: RequestModel, completion: @escaping (ResponseModel) -> Void) {
+        completion(ResponseModel())
+    }
+
+    func POST(request: RequestModel, completion: @escaping (ResponseModel) -> Void) {
+        let name = belongsToThisClient(request) ? Self.eventName(in: request.body) : nil
+        lock.lock()
+        if let name = name {
+            names.append(name)
+        }
+        lock.unlock()
+        if name == EventEnum.VWO_COLLECT_CONTROL_PING.rawValue {
+            onControlPing?()
+        }
+        completion(ResponseModel())
+    }
+
+    private func belongsToThisClient(_ request: RequestModel) -> Bool {
+        let eventSdkKey = request.query?["env"] ?? request.sdkKey
+        return eventSdkKey == sdkKey
+    }
+
+    func eventNames() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return names
+    }
+
+    func reset() {
+        lock.lock()
+        names.removeAll()
+        lock.unlock()
+    }
+
+    private static func eventName(in body: [String: Any]?) -> String? {
+        guard let data = body?["d"] as? [String: Any],
+              let event = data["event"] as? [String: Any] else {
+            return nil
+        }
+        return event["name"] as? String
     }
 }

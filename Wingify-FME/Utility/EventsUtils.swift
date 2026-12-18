@@ -24,6 +24,14 @@ import Foundation
 class EventsUtils {
     
     func sendSdkInitEvent(serviceContainer: ServiceContainer? = nil) {
+        if let serviceContainer = serviceContainer, serviceContainer.panicManager.isPanicActive() {
+            serviceContainer.getLoggerService()?.log(
+                level: .info,
+                key: "SDK_INIT_EVENT_BLOCKED",
+                details: ["eventName": EventEnum.VWO_INIT_CALLED.rawValue]
+            )
+            return
+        }
         // Create the query parameters
         let queryParams = NetworkUtil.getEventsBaseProperties(
             eventName: EventEnum.VWO_INIT_CALLED.rawValue,
@@ -56,6 +64,14 @@ class EventsUtils {
         sdkInitTime: Int64? = nil,
         serviceContainer: ServiceContainer? = nil
     ) {
+        if let serviceContainer = serviceContainer, serviceContainer.panicManager.isPanicActive() {
+            serviceContainer.getLoggerService()?.log(
+                level: .info,
+                key: "API_BLOCKED_BY_PANIC_MODE",
+                details: ["apiName": "usageStats"]
+            )
+            return
+        }
         // Create the query parameters
         let queryParams = NetworkUtil.getEventsBaseProperties(
             eventName: EventEnum.VWO_USAGE_STATS.rawValue,

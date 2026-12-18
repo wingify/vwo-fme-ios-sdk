@@ -22,16 +22,23 @@
   
   "HOLDOUT_FEATURE_ID_NULL": "While evaluating holdouts, featureId = null, only checking global holdouts.",
   "HOLDOUT_SEGMENTATION_FAIL": "User: {userId} did not qualify segmentation for Holdout: {holdoutGroupName}",
-  "HOLDOUT_SHOULD_EXCLUDE_USER": "User {userId} ({bucketValue}%) is in HOLDOUT named: {holdoutGroupName} with targeted traffic percent: {percentTraffic}% for feature with id: {featureId}.",
+  "HOLDOUT_SHOULD_EXCLUDE_USER": "User {userId} ({bucketValue}%) is in HOLDOUT named: {holdoutGroupName} with targeted traffic percent: {percentTraffic}% for feature with id: {featureId}",
   "HOLDOUT_SHOULD_NOT_EXCLUDE_USER": "User {userId} is NOT part of HOLDOUT named {holdoutGroupName}.",
-  "HOLDOUT_NOT_CONFIGURED": "Holdout configuration was not found in the received server settings.",
+  "HOLDOUT_NOT_CONFIGURED": "Holdout configuration was not found in the received server settings",
   "HOLDOUT_SETTINGS_INVALID": "Invalid value detected in holdout settings, review configuration in App",
   
-  "STORED_HOLDOUT_DECISION_FOUND": "User id: {userId} already part of holdout id: {holdoutId} feature key: {featureKey}.",
-  "PART_OF_HOLDOUT_IN_MEG": "MEG: User id {userId} is part of holdout: {holdoutId} for feature key: {featureKey}.",
+  "STORED_HOLDOUT_DECISION_FOUND": "User id: {userId} already part of holdout id: {holdoutId} feature key: {featureKey}",
+  "PART_OF_HOLDOUT_IN_MEG": "MEG: User id {userId} is part of holdout: {holdoutId} for feature key: {featureKey}",
   "HOLDOUT_SKIP_EVALUATION": "Skip holdout reevaluation for holdout id : {holdoutName} because {reason}",
   "SAVE_NOT_IN_HOLDOUT": "User id: {userId} was not part of any applicable holdout: {holdoutIds}",
-  "HOLDOUT_SEGMENTATION_SKIP": "Holdout segmentation skipped for holdout: {holdoutGroupName} because segments is null/empty.",
-  "USER_EXCLUDED_DUE_TO_HOLDOUT": "User {userId} excluded due to holdout group {holdoutGroupName} for feature key: {featureKey}.",
-  "USER_NOT_EXCLUDED_DUE_TO_HOLDOUT": "User {userId} not excluded due to holdout because no applicable holdout groups matched for feature key: {featureKey}."
+  "HOLDOUT_SEGMENTATION_SKIP": "Holdout segmentation skipped for holdout: {holdoutGroupName} because segments is null/empty",
+  "USER_EXCLUDED_DUE_TO_HOLDOUT": "User: {userId} excluded due to holdout group {holdoutGroupName} for feature key: {featureKey}",
+  "USER_NOT_EXCLUDED_DUE_TO_HOLDOUT": "User: {userId} not excluded due to holdout because no applicable holdout groups matched for feature key: {featureKey}",
+  "PANIC_MODE_ENABLED": "SDK is in disable mode for user: {userId} and feature: {featureKey}; returning disabled flag",
+  "PANIC_NO_CHANGE": "SDK remains in disable mode (timestamp: {panicTs}). Awaiting VWO server signal to enable again",
+  "PANIC_HEARTBEAT_SENT": "Disable-mode control ping (vwo_collectControlPing) dispatched for user: {userId}",
+  "PANIC_HEARTBEAT_RESPONSE_RECEIVED": "Disable-mode control ping received HTTP 200 response; processing control signals",
+  "SETTINGS_REFRESH_TIMESTAMP_SEEDED": "Initial refresh timestamp seeded ({refreshTs}); no force refresh triggered on first settings load",
+  "FORCE_REFRESH_ALREADY_IN_PROGRESS": "Force settings refresh was requested but one is already in progress; request dropped",
+  "COLLECT_RESPONSE_BATCH_ECHO_IGNORED": "VWO returned a batch upload confirmation only. No disable-mode or settings-refresh update was included, so the SDK made no control changes."
 }

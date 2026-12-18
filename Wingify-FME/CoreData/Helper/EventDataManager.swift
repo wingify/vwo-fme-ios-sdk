@@ -191,7 +191,7 @@ class EventDataManager {
         
         NetworkManager.attachClient()
         NetworkManager.postAsync(request) { result in
-            if result.errorMessage != nil {
+            if result.errorMessage != nil || result.statusCode != 200 {
                 if let logger = loggerService {
                     logger.log(level: .debug, key: "BATCH_UPLOAD_ERROR", details: ["err": "\(result.errorMessage ?? "")"])
                 } else {
@@ -200,6 +200,12 @@ class EventDataManager {
                 }
                 completion(false, events)
             } else {
+                NetworkUtil.applyDaCdnControlFromNetworkResponse(
+                    responseData: result.data,
+                    serviceContainer: serviceContainer,
+                    accountId: accountId,
+                    sdkKey: sdkKey.isEmpty ? nil : sdkKey
+                )
                 UsageStatsUtil.shared.saveUsageStatsInStorage()
                 completion(true, events)
             }

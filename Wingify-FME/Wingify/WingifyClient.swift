@@ -44,6 +44,8 @@ class WingifyClient {
             
             // Log initialization
             tempServiceContainer?.getLoggerService()?.log(level: .info, key: "CLIENT_INITIALIZED", details: nil)
+            registerForceRefreshHandler()
+            handleSettingsControlFlags()
         } else {
             LoggerService.log(level: .error, message: "Exception occurred while parsing settings")
         }
@@ -66,6 +68,8 @@ class WingifyClient {
             
             // Log initialization
             tempServiceContainer?.getLoggerService()?.log(level: .info, key: "CLIENT_INITIALIZED", details: nil)
+            registerForceRefreshHandler()
+            handleSettingsControlFlags()
         } else {
             LoggerService.log(level: .error, message: "Exception occurred while parsing settings")
         }
@@ -81,18 +85,46 @@ class WingifyClient {
               let wingifyBuilder = self.wingifyBuilder else {
             return nil
         }
-        
         return wingifyBuilder.createServiceContainer(processedSettings: self.processedSettings, options: options)
     }
     
-    // Update the settings
-    func updateSettings(newSettings: Settings?) {
-        if var newSettings = newSettings {
-            // Get ServiceContainer if available for instance-specific logging
-            let serviceContainer = createServiceContainer()
-            SettingsUtil.processSettings(&newSettings, serviceContainer: serviceContainer)
-            storeProcessedSettings(newSettings)
+    /**
+     * Replaces the client's processed settings and re-evaluates panic / force-refresh control flags.
+     *
+     * Older or duplicate settings snapshots (by `lastUpdatedOn` / `version`) are skipped so a
+     * later poll cannot overwrite a newer snapshot already accepted after a force refresh.
+     *
+     * - Parameters:
+     *   - newSettings: Incoming settings document to adopt.
+     *   - controlApplyMode: How this snapshot was obtained (init/explicit fetch, polling, or post-ping fetch).
+     */
+    @discardableResult
+    func updateSettings(
+        newSettings: Settings?,
+        controlApplyMode: SettingsControlApplyMode = .apply
+    ) -> Bool {
+        guard var newSettings = newSettings else { return false }
+        // Get ServiceContainer if available for instance-specific logging
+        let serviceContainer = createServiceContainer()
+
+        // Skip older/duplicate snapshots before applying campaigns or control flags.
+        if let container = serviceContainer,
+           !container.panicManager.shouldApplySettingsSnapshot(settings: newSettings) {
+            let timestamp = newSettings.lastUpdatedOn.map { String($0) }
+                ?? newSettings.version.map { String($0) }
+                ?? ""
+            container.getLoggerService()?.log(
+                level: .info,
+                key: "SETTINGS_UPDATE_SKIPPED_STALE",
+                details: ["timestamp": timestamp]
+            )
+            return false
         }
+
+        SettingsUtil.processSettings(&newSettings, serviceContainer: serviceContainer)
+        storeProcessedSettings(newSettings)
+        applySettingsControlFlags(settings: newSettings, mode: controlApplyMode)
+        return true
     }
 
     /// Consistent copy for `getSettingsJSON()`. Callers encode this value outside the queue.
@@ -104,6 +136,134 @@ class WingifyClient {
         processedSettingsQueue.sync {
             processedSettings = settings
         }
+    }
+
+    private func handleSettingsControlFlags() {
+        guard let settings = processedSettings else { return }
+        applySettingsControlFlags(settings: settings, mode: .apply)
+    }
+
+    /**
+     * Re-evaluates panic control from a polled settings snapshot.
+     *
+     * Uses polling mode: does not latch panic from `sdkMetaInfo`; may request a collector ping
+     * when the polled panic signal differs from the current latch.
+     */
+    func handleSettingsControlFlagsForPolling(settings: Settings) {
+        applySettingsControlFlags(settings: settings, mode: .polling)
+    }
+
+    /// Applies settings control flags for the given mode and runs any requested ping or force refresh.
+    private func applySettingsControlFlags(settings: Settings, mode: SettingsControlApplyMode) {
+        guard let serviceContainer = createServiceContainer() else {
+            return
+        }
+        let controlResult = serviceContainer.panicManager.applySettingsControl(
+            settings: settings,
+            mode: mode,
+            logger: serviceContainer.getLoggerService()
+        )
+
+        if controlResult.needsCollectPingConfirmation {
+            DispatchQueue.global(qos: .background).async { [weak self] in
+                self?.confirmControlViaCollectPing(serviceContainer: serviceContainer)
+            }
+        }
+
+        if controlResult.shouldTriggerForceRefresh {
+            serviceContainer.triggerForceRefresh(isRefreshFromPanicClear: controlResult.isRefreshFromPanicClear)
+        }
+    }
+
+    /**
+     * Sends a synchronous collector control ping and applies panic / force-refresh from the response.
+     *
+     * Used when settings signal a panic change that must be confirmed with DaCDN before the
+     * local latch is updated (for example polling panic on/off while settings alone are not trusted).
+     */
+    private func confirmControlViaCollectPing(serviceContainer: ServiceContainer) {
+        let panicManager = serviceContainer.panicManager
+        guard panicManager.tryStartPanicClearConfirmation() else {
+            return
+        }
+        defer {
+            panicManager.finishPanicClearConfirmation()
+        }
+
+        let accountId = serviceContainer.getAccountId()
+        let sdkKey = serviceContainer.getSdkKey()
+        let context = WingifyUserContext(id: "\(accountId)_\(sdkKey)", customVariables: [:])
+
+        NetworkUtil.sendPanicCollectHeartbeatSync(context: context, serviceContainer: serviceContainer)
+    }
+
+    private func registerForceRefreshHandler() {
+        guard let options = options else { return }
+        let accountId = options.accountId ?? 0
+        let sdkKey = options.sdkKey ?? ""
+        let panicManager = PanicManager.getInstance(accountId: accountId, sdkKey: sdkKey)
+        panicManager.setForceRefreshHandler { [weak self] isRefreshFromPanicClear in
+            guard let self = self else {
+                panicManager.finishRefresh(isRefreshFromPanicClear: isRefreshFromPanicClear, logger: nil)
+                return
+            }
+            self.fetchAndApplySettingsFromServer(
+                isRefreshFromPanicClear: isRefreshFromPanicClear,
+                panicManager: panicManager
+            )
+        }
+    }
+
+    /**
+     * Fetches the latest settings from the server and applies them after a forced refresh.
+     *
+     * Uses post-ping fetch mode so this response does not re-apply panic/refresh from `sdkMetaInfo`
+     * (control was already decided by the prior ping or response). Also syncs the polling baseline.
+     */
+    private func fetchAndApplySettingsFromServer(
+        isRefreshFromPanicClear: Bool,
+        panicManager: PanicManager
+    ) {
+        guard let wingifyBuilder = wingifyBuilder else {
+            panicManager.finishRefresh(isRefreshFromPanicClear: isRefreshFromPanicClear, logger: nil)
+            return
+        }
+        let logger = createServiceContainer()?.getLoggerService()
+        wingifyBuilder.getSettings(forceFetch: true, endpoint: Constants.SETTINGS_PULL_ENDPOINT) { [weak self] settings in
+            defer {
+                panicManager.finishRefresh(
+                    isRefreshFromPanicClear: isRefreshFromPanicClear,
+                    logger: logger
+                )
+            }
+            guard let self = self, let settings = settings else { return }
+            // Ping already decided control — do not re-latch panic/refresh from this snapshot.
+            let didApply = self.updateSettings(newSettings: settings, controlApplyMode: .postPingFetch)
+            // A rejected snapshot must not become the polling baseline.
+            if didApply {
+                wingifyBuilder.syncOriginalSettings(settings)
+            }
+        }
+    }
+
+    /// Returns `true` when the API call was blocked by active panic mode.
+    private func blockIfPanicActive(
+        apiName: String,
+        serviceContainer: ServiceContainer,
+        context: WingifyUserContext?
+    ) -> Bool {
+        guard serviceContainer.panicManager.isPanicActive() else {
+            return false
+        }
+        serviceContainer.getLoggerService()?.log(
+            level: .info,
+            key: "API_BLOCKED_BY_PANIC_MODE",
+            details: ["apiName": apiName]
+        )
+        if let context = context {
+            NetworkUtil.sendPanicHeartbeat(context: context, serviceContainer: serviceContainer)
+        }
+        return true
     }
     
     // Get the flag value for the given feature key
@@ -160,6 +320,12 @@ class WingifyClient {
                 completion(getFlag)
                 return
             }
+
+            if blockIfPanicActive(apiName: apiName, serviceContainer: serviceContainer, context: effectiveContext) {
+                getFlag.setIsEnabled(isEnabled: false)
+                completion(getFlag)
+                return
+            }
             
             let hooksManager = serviceContainer.getHooksManager()
             return GetFlagAPI.getFlag(featureKey: featureKey, settings: procSettings, context: effectiveContext, hookManager: hooksManager, serviceContainer: serviceContainer, completion: completion)
@@ -187,10 +353,9 @@ class WingifyClient {
         context: WingifyUserContext,
         shouldSendTrackingCalls: Bool = true,
         shouldSendUserTrackCalls: Bool = true,
+        apiName: String = ApiEnum.getFlags.rawValue,
         completion: @escaping (FlagCollection) -> Void
     ) {
-        let apiName = ApiEnum.getFlags.rawValue
-
         if !context.hasConsented {
             logConsentDenied(apiName: apiName, serviceContainer: createServiceContainer())
             completion(FlagCollection.createDisabled(flagNames: flagNames, fallbackContext: context))
@@ -201,10 +366,6 @@ class WingifyClient {
             completion(FlagCollection.createDisabled(flagNames: flagNames, fallbackContext: context))
             return
         }
-        serviceContainer.configureGetFlagsTracking(
-            sendTrackingCalls: shouldSendTrackingCalls,
-            sendUserTrackCalls: shouldSendUserTrackCalls
-        )
 
         do {
             serviceContainer.getLoggerService()?.log(level: .debug, key: "API_CALLED", details: ["apiName": apiName])
@@ -214,7 +375,7 @@ class WingifyClient {
                 serviceContainer.getLoggerService()?.errorLog(
                     key: "API_CONTEXT_INVALID",
                     data: [:],
-                    debugData: ["an": ApiEnum.getFlags.rawValue]
+                    debugData: ["an": apiName]
                 )
                 throw NSError(domain: Constants.userIdErrorMessage, code: 0, userInfo: nil)
             }
@@ -226,13 +387,23 @@ class WingifyClient {
                     key: "INVALID_SETTINGS_SCHEMA",
                     data: [:],
                     debugData: [
-                        "an": ApiEnum.getFlags.rawValue,
+                        "an": apiName,
                         "uuid": effectiveContext.uuid
                     ]
                 )
                 completion(FlagCollection.createDisabled(flagNames: flagNames, fallbackContext: effectiveContext))
                 return
             }
+
+            if blockIfPanicActive(apiName: apiName, serviceContainer: serviceContainer, context: effectiveContext) {
+                completion(FlagCollection.createDisabled(flagNames: flagNames, fallbackContext: effectiveContext))
+                return
+            }
+
+            serviceContainer.configureGetFlagsTracking(
+                sendTrackingCalls: shouldSendTrackingCalls,
+                sendUserTrackCalls: shouldSendUserTrackCalls
+            )
 
             let collection = GetFlagsAPI.getFlags(
                 flagNames: flagNames,
@@ -251,7 +422,7 @@ class WingifyClient {
                     "err": error.localizedDescription
                 ],
                 debugData: [
-                    "an": ApiEnum.getFlags.rawValue,
+                    "an": apiName,
                     "uuid": context.uuid
                 ]
             )
@@ -303,6 +474,11 @@ class WingifyClient {
             var effectiveContext = userId
             
             guard let pSettings = self.processedSettings else {
+                resultMap[eventName] = false
+                return
+            }
+
+            if blockIfPanicActive(apiName: apiName, serviceContainer: serviceContainer, context: effectiveContext) {
                 resultMap[eventName] = false
                 return
             }
@@ -388,6 +564,10 @@ class WingifyClient {
             var effectiveContext = userId
             
             guard let processedSettings = self.processedSettings else {
+                return
+            }
+
+            if blockIfPanicActive(apiName: apiName, serviceContainer: serviceContainer, context: effectiveContext) {
                 return
             }
             

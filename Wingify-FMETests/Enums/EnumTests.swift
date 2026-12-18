@@ -28,6 +28,7 @@ final class EnumTests: XCTestCase {
         // Test that the raw value of getFlag is correct
         XCTAssertEqual(ApiEnum.getFlag.rawValue, "getFlag", "The raw value of getFlag should be 'getFlag'")
         XCTAssertEqual(ApiEnum.getFlags.rawValue, "getFlags", "The raw value of getFlags should be 'getFlags'")
+        XCTAssertEqual(ApiEnum.fetchFlags.rawValue, "fetchFlags", "The raw value of fetchFlags should be 'fetchFlags'")
     }
     
     func testTrackRawValue() {

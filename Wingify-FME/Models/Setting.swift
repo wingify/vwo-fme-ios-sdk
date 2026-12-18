@@ -31,6 +31,7 @@ public struct Settings: Codable, Equatable {
     var isNB: Bool = false
     var sdkKey: String?
     var version: Int?
+    var lastUpdatedOn: Int64?
     var collectionPrefix: String?
     var sdkMetaInfo:  SdkMetaInfo?
     var usageStatsAccountId : Int?
@@ -67,6 +68,7 @@ public struct Settings: Codable, Equatable {
         case isNB
         case sdkKey
         case version
+        case lastUpdatedOn
         case collectionPrefix
         case sdkMetaInfo
         case usageStatsAccountId
@@ -92,6 +94,13 @@ public struct Settings: Codable, Equatable {
         isNB = try container.decodeIfPresent(Bool.self, forKey: .isNB) ?? false
         sdkKey = try container.decodeIfPresent(String.self, forKey: .sdkKey)
         version = try container.decodeIfPresent(Int.self, forKey: .version)
+        if let lastUpdated = try? container.decodeIfPresent(Int64.self, forKey: .lastUpdatedOn) {
+            lastUpdatedOn = lastUpdated
+        } else if let lastUpdatedString = try? container.decodeIfPresent(String.self, forKey: .lastUpdatedOn) {
+            lastUpdatedOn = Int64(lastUpdatedString)
+        } else {
+            lastUpdatedOn = nil
+        }
         collectionPrefix = try container.decodeIfPresent(String.self, forKey: .collectionPrefix)
         sdkMetaInfo = try container.decodeIfPresent(SdkMetaInfo.self, forKey: .sdkMetaInfo)
         usageStatsAccountId = try container.decodeIfPresent(Int.self, forKey: .usageStatsAccountId)

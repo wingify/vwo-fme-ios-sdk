@@ -55,7 +55,18 @@ class DebuggerServiceUtil {
     /// - Parameters:
     ///   - eventProps: The properties for the debug event (must include `msg_t` for error keys).
     ///   - serviceContainer: Optional `ServiceContainer` for account-specific settings and context.
-    static func sendDebugEventToWingify(eventProps: [String: Any] = [:], serviceContainer: ServiceContainer? = nil) {
+    ///   - accountId: Account used when `serviceContainer` is nil (settings retries).
+    ///   - sdkKey: SDK key used when `serviceContainer` is nil (settings retries).
+    static func sendDebugEventToWingify(
+        eventProps: [String: Any] = [:],
+        serviceContainer: ServiceContainer? = nil,
+        accountId: Int? = nil,
+        sdkKey: String? = nil
+    ) {
+        if blockDebugEventForPanic(serviceContainer: serviceContainer, accountId: accountId, sdkKey: sdkKey) {
+            return
+        }
+
         let errorKey = eventProps["msg_t"] as? String
         if ErrorLogSamplingKeys.isSampled(forKey: errorKey) {
             let settings = resolveSettings(serviceContainer: serviceContainer)
@@ -71,8 +82,57 @@ class DebuggerServiceUtil {
         let payload = NetworkUtil.getDebuggerEventPayload(eventProps: eventProps, serviceContainer: serviceContainer)
         
         // Send event
-        NetworkUtil.sendGatewayEvent(queryParams: properties, payload: payload, eventName: EventEnum.VWO_DEBUGGER_EVENT.rawValue, serviceContainer: serviceContainer)
+        NetworkUtil.sendGatewayEvent(
+            queryParams: properties,
+            payload: payload,
+            eventName: EventEnum.VWO_DEBUGGER_EVENT.rawValue,
+            serviceContainer: serviceContainer,
+            accountId: accountId,
+            sdkKey: sdkKey
+        )
         
+    }
+
+    /**
+     * Drops `vwo_sdkDebug` while disable mode is on.
+     *
+     * Settings retries call this without a `ServiceContainer`. The account on the request is
+     * used first, then the active `SettingsManager`, so a failed poll cannot emit a debug event.
+     */
+    private static func blockDebugEventForPanic(
+        serviceContainer: ServiceContainer?,
+        accountId: Int?,
+        sdkKey: String?
+    ) -> Bool {
+        let panicManager: PanicManager
+        let logger: LoggerService?
+
+        if let serviceContainer = serviceContainer {
+            panicManager = serviceContainer.panicManager
+            logger = serviceContainer.getLoggerService()
+        } else if let accountId = accountId, let sdkKey = sdkKey, !sdkKey.isEmpty {
+            panicManager = PanicManager.getInstance(accountId: accountId, sdkKey: sdkKey)
+            logger = LoggerService.getInstance(accountId: accountId, sdkKey: sdkKey)
+        } else if let settingsManager = SettingsManager.instance, !settingsManager.sdkKey.isEmpty {
+            panicManager = PanicManager.getInstance(
+                accountId: settingsManager.accountId,
+                sdkKey: settingsManager.sdkKey
+            )
+            logger = LoggerService.getInstance(
+                accountId: settingsManager.accountId,
+                sdkKey: settingsManager.sdkKey
+            )
+        } else {
+            return false
+        }
+
+        guard panicManager.isPanicActive() else { return false }
+        logger?.log(
+            level: .info,
+            key: "API_BLOCKED_BY_PANIC_MODE",
+            details: ["apiName": "debug"]
+        )
+        return true
     }
 
     /**

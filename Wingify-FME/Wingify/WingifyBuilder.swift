@@ -48,6 +48,12 @@ class WingifyBuilder {
     func setWingifyClient(_ wingifyClient: WingifyClient?) {
         self.wingifyClient = wingifyClient
     }
+
+    /// Updates the polling baseline after a force-refresh fetch so the next poll does not
+    /// re-call ``WingifyClient/updateSettings`` solely because `originalSettings` was stale.
+    func syncOriginalSettings(_ settings: Settings) {
+        self.originalSettings = settings
+    }
     
     /**
      * Gets the LoggerService instance
@@ -149,10 +155,14 @@ class WingifyBuilder {
      * @param forceFetch - Force fetch ignoring cache.
      * @return The fetched settings.
      */
-    private func fetchSettings(forceFetch: Bool, completion: @escaping (Settings?) -> Void) {
+    private func fetchSettings(
+        forceFetch: Bool,
+        endpoint: String = Constants.SETTINGS_ENDPOINT,
+        completion: @escaping (Settings?) -> Void
+    ) {
         guard let settingMangager = settingFileManager else { return }
         
-        settingMangager.getSettings(forceFetch: forceFetch) { settingObj in
+        settingMangager.getSettings(forceFetch: forceFetch, endpoint: endpoint) { settingObj in
             
             self.isSettingsValid = settingMangager.isSettingsValid
             self.settingsFetchTime = settingMangager.settingsFetchTime
@@ -166,10 +176,66 @@ class WingifyBuilder {
     /**
      * Gets the settings, fetching them if not cached or if forced.
      * @param forceFetch - Force fetch ignoring cache.
+     * @param endpoint - Path to GET. Force refresh and re-enable use ``Constants/SETTINGS_PULL_ENDPOINT``.
      * @return The fetched settings.
      */
-    func getSettings(forceFetch: Bool, completion: @escaping (Settings?) -> Void) {
-        fetchSettings(forceFetch: forceFetch, completion: completion)
+    func getSettings(
+        forceFetch: Bool,
+        endpoint: String = Constants.SETTINGS_ENDPOINT,
+        completion: @escaping (Settings?) -> Void
+    ) {
+        fetchSettings(forceFetch: forceFetch, endpoint: endpoint, completion: completion)
+    }
+
+    /**
+     * Registers a force-refresh handler before the first settings fetch.
+     *
+     * Invalid settings fail init before ``WingifyClient`` exists, but the `vwo_sdkDebug` reply can
+     * still carry `forceRefresh`. This handler fetches settings for that reply. A later client
+     * replaces it with the handler that also applies the snapshot.
+     */
+    func registerForceRefreshHandler() -> WingifyBuilder {
+        guard let accountId = options?.accountId, let sdkKey = options?.sdkKey, !sdkKey.isEmpty else {
+            return self
+        }
+        let panicManager = PanicManager.getInstance(accountId: accountId, sdkKey: sdkKey)
+        panicManager.setForceRefreshHandler { [weak self] isRefreshFromPanicClear in
+            let logger = self?.loggerService
+                ?? SettingsManager.getInstance(accountId: accountId, sdkKey: sdkKey)?.getLoggerService()
+            let applyFetched: (Settings?) -> Void = { settings in
+                defer {
+                    panicManager.finishRefresh(
+                        isRefreshFromPanicClear: isRefreshFromPanicClear,
+                        logger: logger
+                    )
+                }
+                guard let self = self, let settings = settings, let client = self.wingifyClient else { return }
+                let didApply = client.updateSettings(newSettings: settings, controlApplyMode: .postPingFetch)
+                if didApply {
+                    self.syncOriginalSettings(settings)
+                }
+            }
+
+            if let self = self, self.settingFileManager != nil {
+                self.getSettings(
+                    forceFetch: true,
+                    endpoint: Constants.SETTINGS_PULL_ENDPOINT,
+                    completion: applyFetched
+                )
+            } else if let manager = SettingsManager.getInstance(accountId: accountId, sdkKey: sdkKey) {
+                manager.getSettings(
+                    forceFetch: true,
+                    endpoint: Constants.SETTINGS_PULL_ENDPOINT,
+                    completion: applyFetched
+                )
+            } else {
+                panicManager.finishRefresh(
+                    isRefreshFromPanicClear: isRefreshFromPanicClear,
+                    logger: logger
+                )
+            }
+        }
+        return self
     }
 
     /**
@@ -353,6 +419,28 @@ class WingifyBuilder {
             settingMangager.getSettings(forceFetch: true) { settingObj in
                 
                 if let latestSettings = settingObj, let originalSetting = self.originalSettings {
+                    // Skip older cached settings once a newer snapshot has already been accepted
+                    // (for example after a force refresh), so polling does not roll settings backward.
+                    if let options = self.options {
+                        let panicManager = PanicManager.getInstance(
+                            accountId: options.accountId ?? 0,
+                            sdkKey: options.sdkKey ?? ""
+                        )
+                        if !panicManager.shouldApplySettingsSnapshot(settings: latestSettings) {
+                            let timestamp = latestSettings.lastUpdatedOn.map { String($0) }
+                                ?? latestSettings.version.map { String($0) }
+                                ?? ""
+                            self.loggerService?.log(
+                                level: .info,
+                                key: "POLLING_SETTINGS_STALE",
+                                details: ["timestamp": timestamp]
+                            )
+                            return
+                        }
+                    }
+
+                    // Content-only diff (excludes lastUpdatedOn / sdkMetaInfo). Meta and panic
+                    // are handled via POLLING control flags (confirm via collector ping; no latch).
                     let isDifferent = self.findDifference(localSettings: originalSetting, apiSettings: latestSettings)
                     if isDifferent {
                         self.originalSettings = latestSettings
@@ -360,7 +448,10 @@ class WingifyBuilder {
                         settingMangager.saveSettingExpiryInUserDefault()
                         
                         if let wingifyClient = self.wingifyClient {
-                            wingifyClient.updateSettings(newSettings: self.originalSettings)
+                            wingifyClient.updateSettings(
+                                newSettings: self.originalSettings,
+                                controlApplyMode: .polling
+                            )
                         }
 
                         // Use instance-specific logger to ensure correct prefix
@@ -368,6 +459,11 @@ class WingifyBuilder {
                     } else {
                         // Use instance-specific logger to ensure correct prefix
                         self.loggerService?.log(level: .info, key: "POLLING_NO_CHANGE_IN_SETTINGS", details: [:])
+                        if let wingifyClient = self.wingifyClient {
+                            wingifyClient.handleSettingsControlFlagsForPolling(settings: latestSettings)
+                        }
+                        // Keep baseline aligned with polled lastUpdatedOn / sdkMeta without updateSettings.
+                        self.originalSettings = latestSettings
                     }
                 }
             }
@@ -407,6 +503,8 @@ class WingifyBuilder {
         if localSettings.version != apiSettings.version {
             differences.append("version")
         }
+        // Intentionally ignore lastUpdatedOn / sdkMetaInfo here: those drive panic / force-refresh
+        // via handleSettingsControlFlagsForPolling, not a full updateSettings call.
         if localSettings.collectionPrefix != apiSettings.collectionPrefix {
             differences.append("collectionPrefix")
         }

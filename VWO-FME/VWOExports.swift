@@ -13,4 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#if SWIFT_PACKAGE
+// SPM builds VWO-FME as a thin wrapper target over Wingify-FME.
 @_exported import Wingify_FME
+#endif

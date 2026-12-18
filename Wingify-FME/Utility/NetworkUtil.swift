@@ -540,6 +540,159 @@ class NetworkUtil {
         return payload
     }
 
+    /**
+     * Applies panic-mode and force-refresh control signals from a DaCDN HTTP response body.
+     *
+     * Parses `panicMode` and `forceRefresh` via ``PanicManager/applyResponseControl(responseData:logger:)``,
+     * then triggers a forced settings fetch when panic clears or a newer refresh timestamp is received.
+     * An empty body is treated as no active control (clears panic when it was latched).
+     *
+     * A live ``ServiceContainer`` is used when init has already created one. Debug replies during a
+     * failed init have no container, so the account id and SDK key select the same ``PanicManager``.
+     *
+     * - Parameters:
+     *   - responseData: Raw UTF-8 response body from the HTTP client.
+     *   - serviceContainer: Instance container supplying ``PanicManager`` and the logger.
+     *   - accountId: Account used when `serviceContainer` is nil.
+     *   - sdkKey: SDK key used when `serviceContainer` is nil.
+     */
+    static func applyDaCdnControlFromNetworkResponse(
+        responseData: String?,
+        serviceContainer: ServiceContainer?,
+        accountId: Int? = nil,
+        sdkKey: String? = nil
+    ) {
+        let panicManager: PanicManager
+        let logger: LoggerService?
+        if let container = serviceContainer {
+            panicManager = container.panicManager
+            logger = container.getLoggerService()
+        } else {
+            let resolvedAccountId = accountId ?? SettingsManager.instance?.accountId
+            let resolvedSdkKey = sdkKey ?? SettingsManager.instance?.sdkKey
+            guard let resolvedAccountId, let resolvedSdkKey, !resolvedSdkKey.isEmpty else {
+                return
+            }
+            panicManager = PanicManager.getInstance(accountId: resolvedAccountId, sdkKey: resolvedSdkKey)
+            logger = LoggerService.getInstance(accountId: resolvedAccountId, sdkKey: resolvedSdkKey)
+                ?? SettingsManager.getInstance(accountId: resolvedAccountId, sdkKey: resolvedSdkKey)?.getLoggerService()
+        }
+        // Empty body is treated as `{}` inside PanicManager (clears panic when latched).
+        let result = panicManager.applyResponseControl(
+            responseData: responseData ?? "",
+            logger: logger
+        )
+        if result.shouldTriggerForceRefresh {
+            if let container = serviceContainer {
+                container.triggerForceRefresh(isRefreshFromPanicClear: result.isRefreshFromPanicClear)
+            } else {
+                panicManager.triggerForceRefresh(
+                    isRefreshFromPanicClear: result.isRefreshFromPanicClear,
+                    logger: logger
+                )
+            }
+        }
+    }
+
+    static func sendPanicHeartbeat(context: WingifyUserContext, serviceContainer: ServiceContainer?) {
+        guard let serviceContainer = serviceContainer else { return }
+
+        DispatchQueue.global(qos: .background).async {
+            sendPanicCollectHeartbeatRequest(
+                context: context,
+                serviceContainer: serviceContainer,
+                waitForCompletion: false
+            )
+        }
+    }
+
+    /// Sends a synchronous collector control ping and applies panic / force-refresh from the response.
+    /// Used when settings indicate a panic change that must be confirmed before updating the local latch.
+    static func sendPanicCollectHeartbeatSync(context: WingifyUserContext, serviceContainer: ServiceContainer?) {
+        guard let serviceContainer = serviceContainer else { return }
+        sendPanicCollectHeartbeatRequest(
+            context: context,
+            serviceContainer: serviceContainer,
+            waitForCompletion: true
+        )
+    }
+
+    private static func sendPanicCollectHeartbeatRequest(
+        context: WingifyUserContext,
+        serviceContainer: ServiceContainer,
+        waitForCompletion: Bool
+    ) {
+        NetworkManager.attachClient()
+        let eventName = EventEnum.VWO_COLLECT_CONTROL_PING.rawValue
+        serviceContainer.getLoggerService()?.log(
+            level: .debug,
+            key: "PANIC_HEARTBEAT_SENT",
+            details: ["userId": context.id ?? ""]
+        )
+        let properties = NetworkUtil.getEventsBaseProperties(
+            eventName: eventName,
+            visitorUserAgent: nil,
+            ipAddress: nil,
+            serviceContainer: serviceContainer
+        )
+        let payloadModel = NetworkUtil.getEventBasePayload(
+            userId: context.id,
+            eventName: eventName,
+            visitorUserAgent: nil,
+            ipAddress: nil,
+            sessionId: context.sessionId,
+            serviceContainer: serviceContainer
+        )
+        let payload = NetworkUtil.removeNullValues(originalMap: payloadModel.toDictionary())
+        var request = RequestModel(
+            url: UrlService.getBaseUrl(serviceContainer: serviceContainer),
+            method: HTTPMethod.post.rawValue,
+            path: UrlEnum.events.rawValue,
+            query: properties,
+            body: payload,
+            headers: nil,
+            scheme: Constants.HTTPS_PROTOCOL,
+            port: serviceContainer.getSettingsManager()?.port ?? 0
+        )
+        request.accountId = serviceContainer.getAccountId()
+        request.sdkKey = serviceContainer.getSdkKey()
+
+        let applyResponse: (ResponseModel) -> Void = { response in
+            if response.statusCode == 200 {
+                serviceContainer.getLoggerService()?.log(
+                    level: .debug,
+                    key: "PANIC_HEARTBEAT_RESPONSE_RECEIVED",
+                    details: nil
+                )
+                applyDaCdnControlFromNetworkResponse(
+                    responseData: response.data,
+                    serviceContainer: serviceContainer
+                )
+            } else {
+                serviceContainer.getLoggerService()?.log(
+                    level: .warn,
+                    key: "PANIC_HEARTBEAT_FAILED",
+                    details: ["statusCode": "\(response.statusCode)"]
+                )
+            }
+        }
+
+        if waitForCompletion {
+            let semaphore = DispatchSemaphore(value: 0)
+            var syncResponse: ResponseModel?
+            NetworkManager.post(request) { response in
+                syncResponse = response
+                semaphore.signal()
+            }
+            _ = semaphore.wait(timeout: .now() + 30)
+            if let syncResponse = syncResponse {
+                applyResponse(syncResponse)
+            }
+        } else {
+            NetworkManager.post(request, completion: applyResponse)
+        }
+    }
+
     
     // Sends a messaging event to DACDN
     static func sendMessagingEvent(properties: [String: String], payload: [String: Any], serviceContainer: ServiceContainer? = nil) {
@@ -574,21 +727,42 @@ class NetworkUtil {
         request.accountId = accountId
         request.sdkKey = sdkKey
         
-        NetworkManager.postAsync(request, serviceContainer: serviceContainer) { result in
+        // Send immediately (do not enqueue in batch) so DaCDN panic/forceRefresh on the response is applied.
+        NetworkManager.attachClient()
+        NetworkManager.post(request) { result in
             
             if let error = result.errorMessage {
                 LoggerService.log(level: .debug, key: "NETWORK_CALL_FAILED", details: ["method": "POST", "err": "\(error)"])
+            } else if result.statusCode == 200 {
+                // Init / usage-stats responses may carry panicMode / forceRefresh.
+                applyDaCdnControlFromNetworkResponse(
+                    responseData: result.data,
+                    serviceContainer: serviceContainer,
+                    accountId: accountId,
+                    sdkKey: sdkKey
+                )
             }
         }
     }
     
     
     // Sends a messaging event to DACDN
-    static func sendGatewayEvent(queryParams: [String: String], payload: [String: Any], eventName: String, serviceContainer: ServiceContainer? = nil) {
-        // Use ServiceContainer if provided, otherwise fallback to SettingsManager.instance
+    static func sendGatewayEvent(
+        queryParams: [String: String],
+        payload: [String: Any],
+        eventName: String,
+        serviceContainer: ServiceContainer? = nil,
+        accountId: Int? = nil,
+        sdkKey: String? = nil
+    ) {
+        // Use ServiceContainer if provided, otherwise the account passed with the event,
+        // then the most recently created SettingsManager.
         let settingsManager: SettingsManager?
         if let container = serviceContainer {
             settingsManager = container.getSettingsManager()
+        } else if let accountId = accountId, let sdkKey = sdkKey, !sdkKey.isEmpty,
+                  let manager = SettingsManager.getInstance(accountId: accountId, sdkKey: sdkKey) {
+            settingsManager = manager
         } else {
             settingsManager = SettingsManager.instance
         }
@@ -596,9 +770,9 @@ class NetworkUtil {
         // Get instance-specific base URL
         let baseUrl = UrlService.getBaseUrl(for: .post, serviceContainer: serviceContainer)
         
-        // Get account info for multi-instance support
-        let accountId = serviceContainer?.getAccountId()
-        let sdkKey = serviceContainer?.getSdkKey()
+        // Container account wins. Debug events sent before init has a container pass the account explicitly.
+        let resolvedAccountId = serviceContainer?.getAccountId() ?? accountId ?? settingsManager?.accountId
+        let resolvedSdkKey = serviceContainer?.getSdkKey() ?? sdkKey ?? settingsManager?.sdkKey
         
         var request = RequestModel(url: baseUrl,
                                    method: HTTPMethod.post.rawValue,
@@ -611,12 +785,22 @@ class NetworkUtil {
         
         request.eventName = eventName
         // Set account info in request for multi-instance support
-        request.accountId = accountId
-        request.sdkKey = sdkKey
-        NetworkManager.postAsync(request, serviceContainer: serviceContainer) { result in
+        request.accountId = resolvedAccountId
+        request.sdkKey = resolvedSdkKey
+        // Send immediately (do not enqueue in batch) so DaCDN panic/forceRefresh on the response is applied.
+        NetworkManager.attachClient()
+        NetworkManager.post(request) { result in
             
             if let error = result.errorMessage {
                 LoggerService.log(level: .error, key: "NETWORK_CALL_FAILED", details: ["method": "POST", "err": "\(error)"])
+            } else if result.statusCode == 200 {
+                // Same as sendPostApiRequest: init / usage-stats / debug responses may carry panicMode / forceRefresh.
+                applyDaCdnControlFromNetworkResponse(
+                    responseData: result.data,
+                    serviceContainer: serviceContainer,
+                    accountId: resolvedAccountId,
+                    sdkKey: resolvedSdkKey
+                )
             }
         }
     }
@@ -658,10 +842,15 @@ class NetworkUtil {
         request.deferImmediateBatchUpload = serviceContainer?.deferImmediateBatchUpload ?? false
         
         NetworkManager.postAsync(request, serviceContainer: serviceContainer) { result in
-                        
-            if result.errorMessage != nil {
+            if result.errorMessage != nil || result.statusCode != 200 {
                 LoggerService.log(level: .debug, key: "NETWORK_CALL_FAILED", details: ["method": "POST", "err": "\(result.errorMessage ?? "")"])
             } else {
+                applyDaCdnControlFromNetworkResponse(
+                    responseData: result.data,
+                    serviceContainer: serviceContainer,
+                    accountId: accountId,
+                    sdkKey: sdkKey
+                )
                 UsageStatsUtil.shared.saveUsageStatsInStorage()
             }
         }

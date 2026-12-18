@@ -30,6 +30,11 @@ enum ApiEnum: String {
      * API endpoint for retrieving multiple feature flags.
      */
     case getFlags = "getFlags"
+
+    /**
+     * API endpoint for fetching multiple feature flags without variation-shown impressions.
+     */
+    case fetchFlags = "fetchFlags"
     
     /**
      * API endpoint for tracking user events.
@@ -43,6 +48,8 @@ enum ApiEnum: String {
     case setAttribute = "setAttribute"
     
     case updateSettings = "updateSettings"
+
+    case flushEvents = "flushEvents"
     
     /**
      * API endpoint for setting user alias.
